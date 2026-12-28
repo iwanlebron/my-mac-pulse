@@ -269,11 +269,12 @@ export const HomebrewView: React.FC = () => {
 
       {toast && (
         <div
-          className="flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium"
-          style={{ background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }}
+          className={`mac-banner ${
+            /失败|错误|error|fail/i.test(toast) ? "mac-banner-error" : "mac-banner-info"
+          }`}
         >
           <span>{toast}</span>
-          <button onClick={() => setToast(null)} className="hover:underline cursor-pointer">
+          <button onClick={() => setToast(null)} className="hover:underline shrink-0 ml-2 cursor-pointer">
             {t("关闭")}
           </button>
         </div>
@@ -317,7 +318,7 @@ export const HomebrewView: React.FC = () => {
       {subTab === "packages" && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="mac-segmented flex-wrap">
+            <div className="mac-segmented overflow-x-auto max-w-full whitespace-nowrap">
               {[
                 { key: "leaves", label: `${t("主动安装")} (${leavesCount})` },
                 { key: "all", label: `${t("全部")} (${(overview?.formulae.length ?? 0) + (overview?.casks.length ?? 0)})` },
@@ -403,7 +404,7 @@ export const HomebrewView: React.FC = () => {
                     {item.homepage && (
                       <button
                         onClick={() => invoke("open_external_url", { url: item.homepage })}
-                        className="p-1.5 rounded-lg hover:bg-[var(--mac-hover)] text-[var(--mac-text-secondary)] cursor-pointer"
+                        className="mac-btn-ghost p-1.5"
                         title={t("打开官网")}
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -422,7 +423,7 @@ export const HomebrewView: React.FC = () => {
                       <button
                         onClick={() => runTask(item.pinned ? "unpin" : "pin", item.name, false)}
                         disabled={!!busyAction}
-                        className="p-1.5 rounded-lg hover:bg-[var(--mac-hover)] text-[var(--mac-text-secondary)] cursor-pointer"
+                        className="mac-btn-ghost p-1.5"
                         title={item.pinned ? t("解除锁定") : t("锁定当前版本")}
                       >
                         {item.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
@@ -431,7 +432,7 @@ export const HomebrewView: React.FC = () => {
                     <button
                       onClick={() => runTask("uninstall", item.name, item.isCask)}
                       disabled={!!busyAction}
-                      className="p-1.5 rounded-lg hover:bg-[var(--mac-red-soft)] text-[var(--mac-text-secondary)] hover:text-[var(--mac-red)] cursor-pointer"
+                      className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
                       title={t("卸载")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -446,10 +447,15 @@ export const HomebrewView: React.FC = () => {
 
       {/* Services tab */}
       {subTab === "services" && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {(overview?.services ?? []).length === 0 ? (
-            <div className="col-span-2 mac-card p-8 text-center text-xs text-[var(--mac-text-tertiary)]">
-              {t("未检测到托管的 Homebrew Services")}
+            <div className="md:col-span-2 mac-card mac-empty-state">
+              <div className="mac-empty-icon">
+                <Server className="w-5 h-5" />
+              </div>
+              <div className="text-xs text-[var(--mac-text-tertiary)]">
+                {t("未检测到托管的 Homebrew Services")}
+              </div>
             </div>
           ) : (
             overview!.services.map((svc) => {
@@ -495,8 +501,7 @@ export const HomebrewView: React.FC = () => {
                         <button
                           onClick={() => handleService(svc.name, "stop")}
                           disabled={!!busyAction || loading}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
-                          style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
+                          className="mac-btn-destructive-soft py-1 px-2.5 text-[11px]"
                         >
                           <Square className="w-3 h-3 fill-current" /> {t("停止")}
                         </button>
@@ -514,20 +519,23 @@ export const HomebrewView: React.FC = () => {
       {subTab === "search" && (
         <div className="space-y-4">
           <form onSubmit={handleSearch} className="flex gap-2">
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={t("输入关键字搜索 Homebrew Formula / Cask，如 ripgrep、redis、raycast...")}
-              className="mac-input flex-1 px-3 py-2"
-            />
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-[var(--mac-text-tertiary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={t("输入关键字搜索 Homebrew Formula / Cask，如 ripgrep、redis、raycast...")}
+                className="mac-input w-full pl-8 pr-3 py-1.5"
+              />
+            </div>
             <button type="submit" disabled={searching} className="mac-btn-primary px-4">
               {searching ? t("搜索中...") : t("搜索")}
             </button>
           </form>
 
           {searchResult && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="mac-card p-4">
                 <h4 className="text-xs font-semibold text-[var(--mac-text-secondary)] mb-2">
                   Formulae ({searchResult.formulae.length})

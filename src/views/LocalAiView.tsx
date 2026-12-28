@@ -781,11 +781,12 @@ export const LocalAiView: React.FC = () => {
   };
 
   return (
-    <div className="h-full flex flex-col gap-3 max-w-4xl mx-auto">
+    <div className="h-full flex flex-col gap-3">
       {toast && (
         <div
-          className="px-3 py-1.5 rounded-lg text-[12px] flex items-center justify-between shrink-0"
-          style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
+          className={`mac-banner shrink-0 ${
+            /失败|错误|error|fail/i.test(toast) ? "mac-banner-error" : "mac-banner-info"
+          }`}
         >
           <span className="truncate">{toast}</span>
           <button
@@ -798,7 +799,7 @@ export const LocalAiView: React.FC = () => {
       )}
 
       {/* Compact Control Card: MLX Service + OpenAI Endpoint */}
-      <div className="mac-card p-3.5 space-y-2.5 shrink-0">
+      <div className="mac-card p-4 space-y-2.5 shrink-0">
         {/* Row 1: Local MLX Server Control */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -860,8 +861,7 @@ export const LocalAiView: React.FC = () => {
                   <button
                     onClick={handleStopServer}
                     disabled={busyAction === "stop"}
-                    className="mac-btn-secondary"
-                    style={{ color: "var(--mac-red)" }}
+                    className="mac-btn-destructive-soft"
                   >
                     {busyAction === "stop" ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1024,7 +1024,7 @@ export const LocalAiView: React.FC = () => {
                         handleDeleteSession(s.id);
                       }}
                       disabled={generating && activeStreamSessionIdRef.current === s.id}
-                      className="p-1 rounded opacity-0 group-hover:opacity-80 hover:!opacity-100 hover:bg-[var(--mac-red-soft)] text-[var(--mac-red)] cursor-pointer shrink-0 transition"
+                      className="mac-btn-ghost p-1 opacity-0 group-hover:opacity-100 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)] shrink-0"
                       title={t("删除此会话")}
                     >
                       <Trash2 className="w-3 h-3" />
@@ -1119,11 +1119,11 @@ export const LocalAiView: React.FC = () => {
       {/* Lightweight Model Manager Sheet */}
       {modelsOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+          className="mac-sheet-backdrop"
           onClick={() => setModelsOpen(false)}
         >
           <div
-            className="mac-card w-full max-w-2xl max-h-[84vh] flex flex-col overflow-hidden"
+            className="mac-sheet w-full max-w-2xl max-h-[84vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1242,14 +1242,13 @@ export const LocalAiView: React.FC = () => {
                             <>
                               <button
                                 onClick={() => handleDeleteModel(m.id)}
-                                className="mac-btn-secondary text-[11px]"
-                                style={{ color: "var(--mac-red)" }}
+                                className="mac-btn-destructive py-1 px-2.5 text-[11px]"
                               >
                                 {t("确认删除")}
                               </button>
                               <button
                                 onClick={() => setConfirmDelete(null)}
-                                className="mac-btn-secondary text-[11px]"
+                                className="mac-btn-secondary py-1 px-2.5 text-[11px]"
                               >
                                 {t("取消")}
                               </button>
@@ -1258,11 +1257,10 @@ export const LocalAiView: React.FC = () => {
                             <button
                               onClick={() => setConfirmDelete(m.id)}
                               disabled={busyAction !== null}
-                              className="mac-btn-secondary px-2 text-[11px]"
-                              style={{ color: "var(--mac-red)" }}
+                              className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
                               title={t("删除模型")}
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
@@ -1293,7 +1291,7 @@ export const LocalAiView: React.FC = () => {
                       <ExternalLink className="w-3 h-3" />
                     </button>
                   </div>
-                  <div className="mac-segmented">
+                  <div className="mac-segmented overflow-x-auto max-w-full whitespace-nowrap">
                     {(
                       [
                         { id: "all", label: t("全部") },

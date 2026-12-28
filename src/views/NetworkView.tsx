@@ -122,8 +122,8 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ history }) => {
         </div>
         <AreaSparkline
           series={[
-            { data: rxSeries, color: "#34c759", fillOpacity: 0.25 },
-            { data: txSeries, color: "#af52de", fillOpacity: 0.22 },
+            { data: rxSeries, color: "var(--mac-green-bar)", fillOpacity: 0.25 },
+            { data: txSeries, color: "var(--mac-purple-bar)", fillOpacity: 0.22 },
           ]}
           height={82}
         />
@@ -131,7 +131,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ history }) => {
 
       {/* Speed test */}
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-7 mac-card p-5">
+        <div className="col-span-7 mac-card p-4">
           <div className="flex items-center gap-2 mb-4">
             <Gauge className="w-4 h-4" style={{ color: "var(--mac-accent)" }} />
             <h3 className="text-[13px] font-semibold text-[var(--mac-text)]">{t("网络测速")}</h3>
@@ -141,10 +141,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ history }) => {
             <SpeedGauge mbps={rates?.download_mbps ?? null} phase={progress?.phase ?? "idle"} />
 
             {progress?.phase === "error" && (
-              <div
-                className="mt-2 text-xs px-3 py-1.5 rounded-lg"
-                style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
-              >
+              <div className="mt-2 mac-banner mac-banner-error">
                 {progress.error}
               </div>
             )}
@@ -158,8 +155,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ history }) => {
               ) : (
                 <button
                   onClick={handleStop}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-5 py-2 text-xs font-medium cursor-pointer"
-                  style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
+                  className="mac-btn-destructive-soft px-5 py-2"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
                   {t("停止测速")}

@@ -79,7 +79,7 @@ function BatteryCard({
         )}
       </div>
 
-      <div className="h-1.5 rounded-full bg-[var(--mac-grouped)] overflow-hidden">
+      <div className="h-1.5 rounded-full bg-[var(--mac-track)] overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-300"
           style={{
@@ -139,22 +139,22 @@ export const AirPodsView: React.FC<AirPodsViewProps> = ({ snapshot, onRefresh, r
   if (!activeDevice) {
     return (
       <div className="flex h-full items-center justify-center px-4">
-        <div className="mac-card p-8 max-w-md w-full text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--mac-grouped)] flex items-center justify-center text-[var(--mac-text-tertiary)]">
-            <Headphones className="w-7 h-7" />
+        <div className="mac-card mac-empty-state max-w-md w-full space-y-3">
+          <div className="mac-empty-icon !mb-0">
+            <Headphones className="w-6 h-6" />
           </div>
-          <div className="space-y-1.5">
-            <h2 className="text-[16px] font-semibold tracking-tight text-[var(--mac-text)]">
+          <div className="space-y-1">
+            <h2 className="text-[15px] font-semibold tracking-tight text-[var(--mac-text)]">
               {t("未连接 AirPods")}
             </h2>
-            <p className="text-[12.5px] leading-relaxed text-[var(--mac-text-secondary)]">
+            <p className="text-[12px] leading-relaxed text-[var(--mac-text-secondary)]">
               {t("将 AirPods 连接到这台 Mac 后，这里会自动显示电量、信号强度与设备信息。")}
             </p>
           </div>
           <button
             onClick={onRefresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium bg-[var(--mac-accent)] text-white hover:opacity-90 transition cursor-pointer disabled:opacity-60"
+            className="mac-btn-primary mt-1"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
             <span>{t("重新检测")}</span>
@@ -171,57 +171,58 @@ export const AirPodsView: React.FC<AirPodsViewProps> = ({ snapshot, onRefresh, r
   const isOverEarOnly = activeDevice.battery_main !== null && !hasEarBattery;
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
+    <div className="space-y-4 pb-6">
       {/* Device Selector (if multiple AirPods paired) */}
       {devices.length > 1 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          {devices.map((d) => {
-            const selected = d.address === activeDevice.address;
-            return (
-              <button
-                key={d.address}
-                onClick={() => setSelectedAddress(d.address)}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12.5px] font-medium transition cursor-pointer ${
-                  selected
-                    ? "bg-[var(--mac-accent)] text-white"
-                    : "mac-card text-[var(--mac-text)] hover:bg-[var(--mac-hover)]"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    d.connected ? "bg-[var(--mac-green-bar)]" : "bg-[var(--mac-text-tertiary)]"
+        <div className="flex items-center">
+          <div className="mac-segmented">
+            {devices.map((d) => {
+              const selected = d.address === activeDevice.address;
+              return (
+                <button
+                  key={d.address}
+                  onClick={() => setSelectedAddress(d.address)}
+                  className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+                    selected ? "mac-segment-btn-active" : ""
                   }`}
-                />
-                <span>{d.name}</span>
-              </button>
-            );
-          })}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{
+                      background: d.connected ? "var(--mac-green-bar)" : "var(--mac-text-tertiary)",
+                    }}
+                  />
+                  <span>{d.name}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
       {/* Hero Status Card */}
-      <div className="mac-card p-5 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-4 min-w-0">
+      <div className="mac-card p-4 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${
-              activeDevice.connected
-                ? "bg-[var(--mac-accent)]/12 text-[var(--mac-accent)]"
-                : "bg-[var(--mac-grouped)] text-[var(--mac-text-tertiary)]"
-            }`}
+            className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              background: activeDevice.connected ? "var(--mac-accent-soft)" : "var(--mac-grouped)",
+              color: activeDevice.connected ? "var(--mac-accent)" : "var(--mac-text-tertiary)",
+            }}
           >
-            <Headphones className="w-7 h-7" />
+            <Headphones className="w-6 h-6" />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-[18px] font-semibold tracking-tight text-[var(--mac-text)] truncate">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[var(--mac-text)] truncate">
                 {activeDevice.name}
               </h2>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                  activeDevice.connected
-                    ? "bg-[var(--mac-green-bar)]/15 text-[var(--mac-green-bar)]"
-                    : "bg-[var(--mac-grouped)] text-[var(--mac-text-secondary)]"
-                }`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+                style={{
+                  background: activeDevice.connected ? "var(--mac-green-soft)" : "var(--mac-grouped)",
+                  color: activeDevice.connected ? "var(--mac-green)" : "var(--mac-text-secondary)",
+                }}
               >
                 {activeDevice.connected ? (
                   <BluetoothConnected className="w-3 h-3" />
@@ -251,7 +252,7 @@ export const AirPodsView: React.FC<AirPodsViewProps> = ({ snapshot, onRefresh, r
         <button
           onClick={onRefresh}
           disabled={refreshing}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium bg-[var(--mac-btn-bg)] hover:bg-[var(--mac-btn-hover)] text-[var(--mac-text)] shadow-[var(--mac-btn-shadow)] transition cursor-pointer disabled:opacity-50"
+          className="mac-btn-secondary"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
           <span>{t("刷新")}</span>
@@ -287,7 +288,7 @@ export const AirPodsView: React.FC<AirPodsViewProps> = ({ snapshot, onRefresh, r
       )}
 
       {/* Details Card */}
-      <div className="mac-card p-5 space-y-2">
+      <div className="mac-card p-4 space-y-2">
         <div className="text-[13px] font-semibold text-[var(--mac-text)] pb-1">
           {t("设备与固件信息")}
         </div>

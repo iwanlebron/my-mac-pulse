@@ -112,7 +112,7 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
   return (
     <div className="space-y-4 pb-6">
       {/* Top macOS System Information Strip */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="mac-card px-4 py-3">
           <div className="text-[11px] font-medium text-[var(--mac-text-secondary)]">{t("处理器芯片")}</div>
           <div className="mt-0.5 text-[14px] font-semibold text-[var(--mac-text)] truncate">
@@ -178,7 +178,7 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
             </div>
           </div>
 
-          <AreaSparkline series={[{ data: cpuSeries, color: "#34c759" }]} max={100} height={74} />
+          <AreaSparkline series={[{ data: cpuSeries, color: "var(--mac-green-bar)" }]} max={100} height={74} />
 
           <div className="mt-3 pt-3 border-t border-[var(--mac-divider)]">
             <div className="flex items-center justify-between text-[11px] text-[var(--mac-text-secondary)] mb-2">
@@ -254,7 +254,7 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
               </div>
             </div>
 
-            <AreaSparkline series={[{ data: memSeries, color: "#007aff" }]} max={100} height={64} />
+            <AreaSparkline series={[{ data: memSeries, color: "var(--mac-accent)" }]} max={100} height={64} />
 
             {/* Activity Monitor Segmented Bar */}
             <div className="mt-3">
@@ -351,7 +351,7 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
             </div>
           </div>
 
-          <AreaSparkline series={[{ data: gpuSeries, color: "#af52de" }]} max={100} height={64} />
+          <AreaSparkline series={[{ data: gpuSeries, color: "var(--mac-purple-bar)" }]} max={100} height={64} />
 
           <div className="mt-3 space-y-2.5 text-xs">
             {[
@@ -400,8 +400,8 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
 
           <AreaSparkline
             series={[
-              { data: diskReadSeries, color: "#34c759", fillOpacity: 0.22 },
-              { data: diskWriteSeries, color: "#ff9500", fillOpacity: 0.22 },
+              { data: diskReadSeries, color: "var(--mac-green-bar)", fillOpacity: 0.22 },
+              { data: diskWriteSeries, color: "var(--mac-orange-bar)", fillOpacity: 0.22 },
             ]}
             height={58}
           />
@@ -458,10 +458,7 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
             </div>
 
             {diskPhase === "error" && diskError && (
-              <div
-                className="mb-2 text-[11px] px-2 py-1.5 rounded-lg"
-                style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
-              >
+              <div className="mb-2 mac-banner mac-banner-error py-1.5 text-[11px]">
                 {diskError}
               </div>
             )}
@@ -553,7 +550,7 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
               </div>
             </div>
 
-            <AreaSparkline series={[{ data: tempSeries, color: "#ff9500" }]} max={105} height={54} />
+            <AreaSparkline series={[{ data: tempSeries, color: "var(--mac-orange-bar)" }]} max={105} height={54} />
 
             <div className="mt-3 pt-3 border-t border-[var(--mac-divider)] grid grid-cols-2 gap-3">
               {tp.fans.length > 0 ? (

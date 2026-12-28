@@ -387,15 +387,9 @@ export const SettingsView: React.FC = () => {
               aria-checked={autostart}
               disabled={autostartBusy}
               onClick={toggleAutostart}
-              className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer disabled:opacity-50 ${
-                autostart ? "bg-[var(--mac-accent)]" : "bg-[var(--mac-track)]"
-              }`}
+              className="mac-switch"
             >
-              <span
-                className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-150 ${
-                  autostart ? "translate-x-[18px]" : "translate-x-[2px]"
-                }`}
-              />
+              <span className="mac-switch-thumb" />
             </button>
           </div>
         </div>

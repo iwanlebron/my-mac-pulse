@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 
 interface Series {
   data: number[];
@@ -19,6 +19,7 @@ export const AreaSparkline: React.FC<AreaSparklineProps> = ({
   height = 72,
   className = "",
 }) => {
+  const uid = useId().replace(/:/g, "");
   const width = 320;
   const allValues = series.flatMap((s) => s.data);
   const computedMax = max ?? Math.max(10, ...allValues, 1);
@@ -34,7 +35,7 @@ export const AreaSparkline: React.FC<AreaSparklineProps> = ({
         {series.map((s, idx) => (
           <linearGradient
             key={idx}
-            id={`spark-grad-${idx}-${s.color.replace(/[^a-zA-Z0-9]/g, "")}`}
+            id={`spark-${uid}-${idx}`}
             x1="0"
             y1="0"
             x2="0"
@@ -70,7 +71,7 @@ export const AreaSparkline: React.FC<AreaSparklineProps> = ({
           .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`)
           .join(" ");
         const areaPath = `${linePath} L${width},${height} L0,${height} Z`;
-        const gradId = `spark-grad-${idx}-${s.color.replace(/[^a-zA-Z0-9]/g, "")}`;
+        const gradId = `spark-${uid}-${idx}`;
 
         return (
           <g key={idx}>
@@ -79,7 +80,8 @@ export const AreaSparkline: React.FC<AreaSparklineProps> = ({
               d={linePath}
               fill="none"
               stroke={s.color}
-              strokeWidth={1.8}
+              strokeWidth={1.75}
+              vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
               strokeLinejoin="round"
             />

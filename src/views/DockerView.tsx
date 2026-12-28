@@ -191,7 +191,7 @@ export const DockerView: React.FC = () => {
   const runningCount = overview?.containers.filter((c) => c.state === "running").length ?? 0;
 
   return (
-    <div className="space-y-4 pb-16">
+    <div className="space-y-4 pb-6">
       {/* Engine Status Bar */}
       <div className="mac-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex items-center gap-3">
@@ -228,8 +228,7 @@ export const DockerView: React.FC = () => {
             <button
               onClick={() => handleEngine("stop")}
               disabled={!!busy}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer"
-              style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
+              className="mac-btn-destructive-soft"
             >
               <Power className="w-3.5 h-3.5" /> {t("停止引擎")}
             </button>
@@ -246,8 +245,9 @@ export const DockerView: React.FC = () => {
 
       {toast && (
         <div
-          className="flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium"
-          style={{ background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }}
+          className={`mac-banner ${
+            /失败|错误|error|fail/i.test(toast) ? "mac-banner-error" : "mac-banner-info"
+          }`}
         >
           <span className="truncate">{toast}</span>
           <button onClick={() => setToast(null)} className="hover:underline shrink-0 ml-2 cursor-pointer">
@@ -287,15 +287,14 @@ export const DockerView: React.FC = () => {
               <button
                 onClick={() => setConfirmDeepPrune(true)}
                 disabled={!!busy}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer"
-                style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
+                className="mac-btn-destructive-soft"
               >
                 {t("深度清理")}
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {diskUsage.map((df) => (
               <div key={df.kind} className="mac-subcard p-3">
                 <div className="flex items-center justify-between text-[11px] text-[var(--mac-text-secondary)]">
@@ -311,10 +310,7 @@ export const DockerView: React.FC = () => {
           </div>
 
           {confirmDeepPrune && (
-            <div
-              className="mt-3 flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs"
-              style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
-            >
+            <div className="mt-3 mac-banner mac-banner-error">
               <span>
                 {t("深度清理将删除所有未运行容器、未被容器使用的镜像及构建缓存（保留数据卷 Volumes 以防误删数据库）。确认继续？")}
               </span>
@@ -324,8 +320,7 @@ export const DockerView: React.FC = () => {
                 </button>
                 <button
                   onClick={() => handlePrune("system_deep")}
-                  className="px-2.5 py-1 rounded-lg text-white font-medium cursor-pointer"
-                  style={{ background: "var(--mac-red-bar)" }}
+                  className="mac-btn-destructive py-1"
                 >
                   {t("确认深度清理")}
                 </button>
@@ -388,8 +383,7 @@ export const DockerView: React.FC = () => {
                         </button>
                         <button
                           onClick={() => handleCompose(p.name, "stop")}
-                          className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
-                          style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
+                          className="mac-btn-destructive-soft py-1 px-2 text-[11px]"
                         >
                           {t("停止")}
                         </button>
@@ -474,8 +468,7 @@ export const DockerView: React.FC = () => {
                               <button
                                 onClick={() => handleContainer(c.id, "stop")}
                                 disabled={!!busy}
-                                className="p-1.5 rounded-lg cursor-pointer"
-                                style={{ background: "var(--mac-orange-soft)", color: "var(--mac-orange)" }}
+                                className="mac-btn-destructive-soft p-1.5"
                                 title={t("停止")}
                               >
                                 <Square className="w-3.5 h-3.5 fill-current" />
@@ -484,7 +477,7 @@ export const DockerView: React.FC = () => {
                           )}
                           <button
                             onClick={() => handleOpenLogs(c.name)}
-                            className="p-1.5 rounded-lg hover:bg-[var(--mac-hover)] text-[var(--mac-text-secondary)] cursor-pointer"
+                            className="mac-btn-ghost p-1.5"
                             title={t("实时日志")}
                           >
                             <ScrollText className="w-3.5 h-3.5" />
@@ -492,7 +485,7 @@ export const DockerView: React.FC = () => {
                           <button
                             onClick={() => handleContainer(c.id, isUp ? "remove_force" : "remove")}
                             disabled={!!busy}
-                            className="p-1.5 rounded-lg hover:bg-[var(--mac-red-soft)] text-[var(--mac-text-secondary)] hover:text-[var(--mac-red)] cursor-pointer"
+                            className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
                             title={t("删除容器")}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -531,7 +524,7 @@ export const DockerView: React.FC = () => {
                     const singleRepo = references.every((ref) => ref.startsWith(`${repository}:`));
                     const choosing = multiple && choosingTag === id;
                     return (
-                      <div key={id} className="px-4 py-2.5 text-xs hover:bg-[var(--mac-hover)]">
+                      <div key={id} className="px-4 py-3 text-xs hover:bg-[var(--mac-hover)] transition">
                         <div className="flex items-center justify-between gap-4">
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
                             {singleRepo && (
@@ -562,7 +555,7 @@ export const DockerView: React.FC = () => {
                                 if (multiple) setChoosingTag(choosing ? null : id);
                                 else removeImage(references[0] ?? id);
                               }}
-                              className="p-1.5 rounded-lg hover:bg-[var(--mac-red-soft)] text-[var(--mac-text-secondary)] hover:text-[var(--mac-red)] cursor-pointer disabled:opacity-50"
+                              className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
                               title={multiple ? t("移除标签") : t("删除镜像")}
                               aria-expanded={multiple ? choosing : undefined}
                             >

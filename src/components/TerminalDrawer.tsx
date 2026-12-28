@@ -63,29 +63,43 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ ref, title, open
 
   return (
     <div
-      className="fixed bottom-4 right-5 left-60 z-40 rounded-xl shadow-2xl flex flex-col max-h-64 overflow-hidden border"
+      className="fixed bottom-4 inset-x-4 sm:left-[240px] sm:right-5 z-40 rounded-xl flex flex-col max-h-64 overflow-hidden border"
       style={{
         background: "var(--mac-console-bg)",
-        borderColor: "var(--mac-border)",
+        borderColor: "var(--mac-console-border)",
+        boxShadow: "var(--mac-sheet-shadow)",
       }}
     >
-      <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/10">
-        <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-          <Terminal className="w-3.5 h-3.5 text-[#0a84ff]" />
+      <div
+        className="flex items-center justify-between px-3.5 py-2 border-b"
+        style={{
+          background: "var(--mac-console-header)",
+          borderColor: "var(--mac-console-border)",
+        }}
+      >
+        <div
+          className="flex items-center gap-2 text-xs font-medium"
+          style={{ color: "var(--mac-console-text)" }}
+        >
+          <Terminal className="w-3.5 h-3.5 text-[var(--mac-accent)]" />
           <span>{title}</span>
-          <span className="text-zinc-500">({count(lines.length, "行")})</span>
+          <span className="tabular-nums" style={{ color: "var(--mac-console-muted)" }}>
+            ({count(lines.length, "行")})
+          </span>
         </div>
         <div className="flex items-center gap-1">
           <button
             onClick={onClear}
-            className="p-1 rounded hover:bg-white/10 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            className="p-1 rounded-[6px] hover:bg-white/10 transition cursor-pointer"
+            style={{ color: "var(--mac-console-muted)" }}
             title={t("清空日志")}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
-            className="p-1 rounded hover:bg-white/10 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            className="p-1 rounded-[6px] hover:bg-white/10 transition cursor-pointer"
+            style={{ color: "var(--mac-console-muted)" }}
             title={t("收起控制台")}
           >
             <X className="w-3.5 h-3.5" />
@@ -94,18 +108,20 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({ ref, title, open
       </div>
       <div className="flex-1 overflow-y-auto p-3 font-mono text-[11px] leading-relaxed select-text">
         {lines.length === 0 ? (
-          <div className="text-zinc-500">{t("等待输出...")}</div>
+          <div style={{ color: "var(--mac-console-muted)" }}>{t("等待输出...")}</div>
         ) : (
           lines.map((l) => (
             <div
               key={l.id}
-              className={
-                l.stream === "stderr"
-                  ? "text-amber-300/90 whitespace-pre-wrap break-all"
-                  : l.stream === "meta"
-                    ? "text-sky-400 font-semibold whitespace-pre-wrap"
-                    : "text-zinc-300 whitespace-pre-wrap break-all"
-              }
+              className={`whitespace-pre-wrap ${l.stream === "meta" ? "font-semibold" : "break-all"}`}
+              style={{
+                color:
+                  l.stream === "stderr"
+                    ? "var(--mac-console-warn)"
+                    : l.stream === "meta"
+                      ? "var(--mac-console-info)"
+                      : "var(--mac-console-text)",
+              }}
             >
               {l.text}
             </div>

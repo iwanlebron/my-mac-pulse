@@ -349,16 +349,11 @@ export const GoVersionsView: React.FC = () => {
         )}
 
         {confirmGotipClean && (
-          <div
-            className="mac-subcard p-3 flex flex-wrap items-center justify-between gap-3"
-            style={{
-              borderColor: "color-mix(in srgb, var(--mac-red) 35%, transparent)",
-            }}
-          >
-            <span className="text-xs text-[var(--mac-text)]">
+          <div className="mac-banner mac-banner-error flex-wrap">
+            <span>
               {t("将删除 ~/sdk/gotip 工具链目录以释放空间（保留 gotip 命令，随时可重新编译）。确认继续？")}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => setConfirmGotipClean(false)}
                 className="mac-btn-secondary py-1 px-2.5 text-xs"
@@ -368,7 +363,7 @@ export const GoVersionsView: React.FC = () => {
               <button
                 onClick={() => runTask("gotip_clean")}
                 disabled={!!busyAction}
-                className="mac-btn-primary py-1 px-2.5 text-xs"
+                className="mac-btn-destructive py-1 px-2.5 text-xs"
               >
                 {t("确认清理")}
               </button>
@@ -637,21 +632,18 @@ export const GoVersionsView: React.FC = () => {
 
       {/* Confirm prune banner */}
       {confirmPrune && (
-        <div
-          className="mac-card p-3.5 flex flex-wrap items-center justify-between gap-3"
-          style={{ borderColor: "color-mix(in srgb, var(--mac-orange) 45%, transparent)" }}
-        >
-          <div className="text-xs text-[var(--mac-text)]">
+        <div className="mac-banner mac-banner-warning flex-wrap">
+          <span>
             {t("将卸载除当前激活版本外的所有 Go 版本，释放磁盘空间。确认继续？")}
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setConfirmPrune(false)} className="mac-btn-secondary">
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={() => setConfirmPrune(false)} className="mac-btn-secondary py-1">
               {t("取消")}
             </button>
             <button
               onClick={() => runTask("prune")}
               disabled={!!busyAction}
-              className="mac-btn-primary"
+              className="mac-btn-destructive py-1"
             >
               {t("确认清理")}
             </button>
@@ -687,11 +679,15 @@ export const GoVersionsView: React.FC = () => {
 
       {/* Toast feedback */}
       {toast && (
-        <div className="mac-card px-4 py-2.5 flex items-center justify-between text-xs text-[var(--mac-text)]">
+        <div
+          className={`mac-banner ${
+            /失败|错误|error|fail/i.test(toast) ? "mac-banner-error" : "mac-banner-info"
+          }`}
+        >
           <span>{toast}</span>
           <button
             onClick={() => setToast(null)}
-            className="text-[var(--mac-text-tertiary)] hover:text-[var(--mac-text)] cursor-pointer"
+            className="hover:underline shrink-0 ml-2 cursor-pointer"
           >
             {t("关闭")}
           </button>
@@ -700,23 +696,19 @@ export const GoVersionsView: React.FC = () => {
 
       {/* Sub-tabs */}
       <div className="flex items-center justify-between gap-3">
-        <div className="inline-flex p-0.5 rounded-lg bg-[var(--mac-hover)] border border-[var(--mac-border)]">
+        <div className="mac-segmented">
           <button
             onClick={() => setSubTab("installed")}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-              subTab === "installed"
-                ? "bg-[var(--mac-card)] text-[var(--mac-text)] shadow-xs"
-                : "text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)]"
+            className={`mac-segment-btn ${
+              subTab === "installed" ? "mac-segment-btn-active" : ""
             }`}
           >
             {t("已安装版本")} ({overview?.versions.length ?? 0})
           </button>
           <button
             onClick={() => setSubTab("remote")}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-              subTab === "remote"
-                ? "bg-[var(--mac-card)] text-[var(--mac-text)] shadow-xs"
-                : "text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)]"
+            className={`mac-segment-btn ${
+              subTab === "remote" ? "mac-segment-btn-active" : ""
             }`}
           >
             {t("全部远程版本")}
@@ -740,7 +732,7 @@ export const GoVersionsView: React.FC = () => {
       {/* Installed versions list */}
       {subTab === "installed" && (
         <div className="space-y-4">
-          <div className="mac-card divide-y divide-[var(--mac-divider)]">
+          <div className="mac-card divide-y divide-[var(--mac-divider)] overflow-hidden">
             {loading && !overview ? (
               <div className="p-8 text-center text-xs text-[var(--mac-text-secondary)]">
                 {t("正在读取本地 Go 版本...")}
@@ -758,15 +750,13 @@ export const GoVersionsView: React.FC = () => {
                 return (
                   <div
                     key={item.version}
-                    className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-[var(--mac-hover)]/50 transition"
+                    className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-[var(--mac-hover)] transition"
                   >
                     <div className="min-w-0 flex items-center gap-3">
                       <div
                         className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                         style={{
-                          background: item.active
-                            ? "color-mix(in srgb, var(--mac-green) 14%, transparent)"
-                            : "var(--mac-hover)",
+                          background: item.active ? "var(--mac-green-soft)" : "var(--mac-grouped)",
                           color: item.active ? "var(--mac-green)" : "var(--mac-text-secondary)",
                         }}
                       >
@@ -783,9 +773,9 @@ export const GoVersionsView: React.FC = () => {
                           </span>
                           {item.active && (
                             <span
-                              className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
+                              className="text-[10.5px] font-medium px-2 py-0.5 rounded-full"
                               style={{
-                                background: "color-mix(in srgb, var(--mac-green) 14%, transparent)",
+                                background: "var(--mac-green-soft)",
                                 color: "var(--mac-green)",
                               }}
                             >
@@ -799,8 +789,8 @@ export const GoVersionsView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-xs text-[var(--mac-text-secondary)] tabular-nums">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-[var(--mac-text-secondary)] tabular-nums mr-1">
                         {formatBytes(item.size_bytes)}
                       </span>
                       <button
@@ -809,17 +799,12 @@ export const GoVersionsView: React.FC = () => {
                             path: item.binary_path.replace(/\/bin\/go$/, ""),
                           }).catch(() => {})
                         }
-                        className="mac-btn-secondary py-1 px-2"
+                        className="mac-btn-ghost p-1.5"
                         title={t("在访达中显示")}
                       >
                         <FolderOpen className="w-3.5 h-3.5" />
                       </button>
-                      {item.active ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-md text-[var(--mac-green)]">
-                          <Check className="w-3.5 h-3.5" />
-                          {t("已激活")}
-                        </span>
-                      ) : (
+                      {!item.active && (
                         <>
                           <button
                             onClick={() => handleSwitch(item.version)}
@@ -831,8 +816,7 @@ export const GoVersionsView: React.FC = () => {
                           <button
                             onClick={() => runTask("remove", item.version)}
                             disabled={!!busyAction}
-                            className="mac-btn-secondary py-1 px-2 text-xs"
-                            style={{ color: "var(--mac-red)" }}
+                            className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
                             title={t("卸载此版本")}
                           >
                             <Trash2 className={`w-3.5 h-3.5 ${removing ? "animate-pulse" : ""}`} />
@@ -865,7 +849,7 @@ export const GoVersionsView: React.FC = () => {
             />
           </div>
 
-          <div className="mac-card divide-y divide-[var(--mac-divider)]">
+          <div className="mac-card divide-y divide-[var(--mac-divider)] overflow-hidden">
             {remoteLoading ? (
               <div className="p-8 text-center text-xs text-[var(--mac-text-secondary)]">
                 {t("正在拉取官方 Go 远程版本列表...")}
@@ -892,7 +876,7 @@ export const GoVersionsView: React.FC = () => {
                 return (
                   <div
                     key={ver}
-                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--mac-hover)]/50 transition"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--mac-hover)] transition"
                   >
                     <div className="flex items-center gap-2">
                       <span className="text-[13px] font-medium font-mono text-[var(--mac-text)]">
@@ -900,9 +884,9 @@ export const GoVersionsView: React.FC = () => {
                       </span>
                       {isLatest && (
                         <span
-                          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
+                          className="text-[10.5px] font-medium px-2 py-0.5 rounded-full"
                           style={{
-                            background: "color-mix(in srgb, var(--mac-accent) 14%, transparent)",
+                            background: "var(--mac-accent-soft)",
                             color: "var(--mac-accent)",
                           }}
                         >
@@ -911,9 +895,9 @@ export const GoVersionsView: React.FC = () => {
                       )}
                       {isActive && (
                         <span
-                          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
+                          className="text-[10.5px] font-medium px-2 py-0.5 rounded-full"
                           style={{
-                            background: "color-mix(in srgb, var(--mac-green) 14%, transparent)",
+                            background: "var(--mac-green-soft)",
                             color: "var(--mac-green)",
                           }}
                         >
@@ -921,18 +905,14 @@ export const GoVersionsView: React.FC = () => {
                         </span>
                       )}
                       {isInstalled && !isActive && (
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--mac-hover)] text-[var(--mac-text-secondary)]">
+                        <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--mac-grouped)] text-[var(--mac-text-secondary)]">
                           {t("已安装")}
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {isActive ? (
-                        <span className="text-xs text-[var(--mac-green)] font-medium px-2">
-                          {t("已激活")}
-                        </span>
-                      ) : isInstalled ? (
+                      {isActive ? null : isInstalled ? (
                         <button
                           onClick={() => handleSwitch(ver)}
                           disabled={!!busyAction}

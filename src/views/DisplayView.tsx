@@ -138,22 +138,22 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
   if (!active) {
     return (
       <div className="flex h-full items-center justify-center px-4">
-        <div className="mac-card p-8 max-w-md w-full text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--mac-grouped)] flex items-center justify-center text-[var(--mac-text-tertiary)]">
-            <Monitor className="w-7 h-7" />
+        <div className="mac-card mac-empty-state max-w-md w-full space-y-3">
+          <div className="mac-empty-icon !mb-0">
+            <Monitor className="w-6 h-6" />
           </div>
-          <div className="space-y-1.5">
-            <h2 className="text-[16px] font-semibold tracking-tight text-[var(--mac-text)]">
+          <div className="space-y-1">
+            <h2 className="text-[15px] font-semibold tracking-tight text-[var(--mac-text)]">
               {t("未连接外接显示器")}
             </h2>
-            <p className="text-[12.5px] leading-relaxed text-[var(--mac-text-secondary)]">
+            <p className="text-[12px] leading-relaxed text-[var(--mac-text-secondary)]">
               {t("连接外接显示器后，这里会自动显示硬件亮度、色彩描述文件与 Mac 风格匹配控制。")}
             </p>
           </div>
           <button
             onClick={onRefresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium bg-[var(--mac-accent)] text-white hover:opacity-90 transition cursor-pointer disabled:opacity-60"
+            className="mac-btn-primary mt-1"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
             <span>{t("重新检测")}</span>
@@ -316,47 +316,50 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
       : null;
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto pb-4">
+    <div className="space-y-4 pb-6">
       {/* Multi-monitor selector */}
       {externals.length > 1 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          {externals.map((d) => {
-            const selected = d.display_id === active.display_id;
-            return (
-              <button
-                key={d.display_id}
-                onClick={() => setSelectedId(d.display_id)}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12.5px] font-medium transition cursor-pointer ${
-                  selected
-                    ? "bg-[var(--mac-accent)] text-white"
-                    : "mac-card text-[var(--mac-text)] hover:bg-[var(--mac-hover)]"
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5" />
-                <span>{d.name}</span>
-              </button>
-            );
-          })}
+        <div className="flex items-center">
+          <div className="mac-segmented">
+            {externals.map((d) => {
+              const selected = d.display_id === active.display_id;
+              return (
+                <button
+                  key={d.display_id}
+                  onClick={() => setSelectedId(d.display_id)}
+                  className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+                    selected ? "mac-segment-btn-active" : ""
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>{d.name}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
       {/* Hero Card */}
-      <div className="mac-card p-5 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--mac-accent)]/12 text-[var(--mac-accent)] flex items-center justify-center shrink-0">
-            <Monitor className="w-7 h-7" />
+      <div className="mac-card p-4 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div
+            className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }}
+          >
+            <Monitor className="w-6 h-6" />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-[18px] font-semibold tracking-tight text-[var(--mac-text)] truncate">
+              <h2 className="text-[16px] font-semibold tracking-tight text-[var(--mac-text)] truncate">
                 {active.name}
               </h2>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                  active.ddc_supported
-                    ? "bg-[var(--mac-green-bar)]/15 text-[var(--mac-green-bar)]"
-                    : "bg-[var(--mac-orange-bar)]/15 text-[var(--mac-orange-bar)]"
-                }`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+                style={{
+                  background: active.ddc_supported ? "var(--mac-green-soft)" : "var(--mac-orange-soft)",
+                  color: active.ddc_supported ? "var(--mac-green)" : "var(--mac-orange)",
+                }}
               >
                 <span>{active.ddc_supported ? t("DDC/CI 硬件控制") : t("仅软件色彩调节")}</span>
               </span>
@@ -383,7 +386,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
         <button
           onClick={onRefresh}
           disabled={refreshing}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium bg-[var(--mac-btn-bg)] hover:bg-[var(--mac-btn-hover)] text-[var(--mac-text)] shadow-[var(--mac-btn-shadow)] transition cursor-pointer disabled:opacity-50"
+          className="mac-btn-secondary"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
           <span>{t("刷新")}</span>
@@ -391,13 +394,13 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl px-4 py-2.5 text-[12px] bg-[var(--mac-red-bar)]/12 text-[var(--mac-red-bar)] border border-[var(--mac-red-bar)]/25">
+        <div className="mac-banner mac-banner-error">
           {errorMsg}
         </div>
       )}
 
       {/* Mac Style Presets */}
-      <div className="mac-card p-5 space-y-3.5">
+      <div className="mac-card p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[var(--mac-accent)]" />
@@ -421,8 +424,8 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                 disabled={busyPreset !== null}
                 className={`p-3 rounded-xl text-left transition cursor-pointer border space-y-1 ${
                   isSelected
-                    ? "bg-[var(--mac-accent)]/12 border-[var(--mac-accent)]/50"
-                    : "bg-[var(--mac-grouped)]/60 border-[var(--mac-border)] hover:bg-[var(--mac-hover)]"
+                    ? "bg-[var(--mac-accent-soft)] border-[var(--mac-accent)]/45"
+                    : "bg-[var(--mac-grouped)] border-transparent hover:bg-[var(--mac-hover)]"
                 } disabled:opacity-60`}
               >
                 <div className="flex items-center justify-between gap-1">
@@ -446,7 +449,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
 
       {/* Hardware Brightness, Contrast, Volume & Mac Sync */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="mac-card p-5 space-y-4">
+        <div className="mac-card p-4 space-y-4">
           <div className="flex items-center gap-2">
             <Sun className="w-4 h-4 text-[var(--mac-orange-bar)]" />
             <span className="text-[13px] font-semibold text-[var(--mac-text)]">
@@ -473,7 +476,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                     max={active.brightness_max}
                     value={active.brightness}
                     onChange={(e) => handleDdcChange("brightness", Number(e.target.value))}
-                    className="w-full h-1.5 accent-[var(--mac-accent)] cursor-pointer"
+                    className="mac-slider"
                   />
                 </div>
               )}
@@ -495,7 +498,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                     max={active.contrast_max}
                     value={active.contrast}
                     onChange={(e) => handleDdcChange("contrast", Number(e.target.value))}
-                    className="w-full h-1.5 accent-[var(--mac-accent)] cursor-pointer"
+                    className="mac-slider"
                   />
                 </div>
               )}
@@ -517,7 +520,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                     max={active.volume_max}
                     value={active.volume}
                     onChange={(e) => handleDdcChange("volume", Number(e.target.value))}
-                    className="w-full h-1.5 accent-[var(--mac-accent)] cursor-pointer"
+                    className="mac-slider"
                   />
                 </div>
               )}
@@ -548,7 +551,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                     max={100}
                     value={snapshot.builtin.brightness_percent}
                     onChange={(e) => handleBuiltinBrightnessChange(Number(e.target.value))}
-                    className="w-full h-1.5 accent-[var(--mac-accent)] cursor-pointer"
+                    className="mac-slider"
                   />
                 </div>
               )}
@@ -570,15 +573,9 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                       role="switch"
                       aria-checked={active.sync_with_builtin}
                       onClick={() => handleSyncChange(!active.sync_with_builtin, active.sync_offset)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
-                        active.sync_with_builtin ? "bg-[var(--mac-accent)]" : "bg-[var(--mac-track)]"
-                      }`}
+                      className="mac-switch"
                     >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                          active.sync_with_builtin ? "translate-x-4.5" : "translate-x-0.5"
-                        }`}
-                      />
+                      <span className="mac-switch-thumb" />
                     </button>
                   </div>
 
@@ -607,7 +604,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
         </div>
 
         {/* ColorSync ICC Profile + Hardware RGB Gains */}
-        <div className="mac-card p-5 space-y-4">
+        <div className="mac-card p-4 space-y-4">
           <div className="flex items-center gap-2">
             <Palette className="w-4 h-4 text-[var(--mac-purple-bar)]" />
             <span className="text-[13px] font-semibold text-[var(--mac-text)]">
@@ -654,7 +651,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                 {active.red_gain !== null && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11.5px]">
-                      <span className="text-[var(--mac-red-bar)] font-medium">{t("红色 (R)")}</span>
+                      <span className="text-[var(--mac-red)] font-medium">{t("红色 (R)")}</span>
                       <span className="tabular-nums text-[var(--mac-text)]">
                         {active.red_gain} / {active.gain_max}
                       </span>
@@ -665,14 +662,14 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                       max={active.gain_max}
                       value={active.red_gain}
                       onChange={(e) => handleDdcChange("red_gain", Number(e.target.value))}
-                      className="w-full h-1.5 accent-[#ff453a] cursor-pointer"
+                      className="mac-slider"
                     />
                   </div>
                 )}
                 {active.green_gain !== null && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11.5px]">
-                      <span className="text-[var(--mac-green-bar)] font-medium">{t("绿色 (G)")}</span>
+                      <span className="text-[var(--mac-green)] font-medium">{t("绿色 (G)")}</span>
                       <span className="tabular-nums text-[var(--mac-text)]">
                         {active.green_gain} / {active.gain_max}
                       </span>
@@ -683,7 +680,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                       max={active.gain_max}
                       value={active.green_gain}
                       onChange={(e) => handleDdcChange("green_gain", Number(e.target.value))}
-                      className="w-full h-1.5 accent-[#30d158] cursor-pointer"
+                      className="mac-slider"
                     />
                   </div>
                 )}
@@ -701,7 +698,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                       max={active.gain_max}
                       value={active.blue_gain}
                       onChange={(e) => handleDdcChange("blue_gain", Number(e.target.value))}
-                      className="w-full h-1.5 accent-[#0a84ff] cursor-pointer"
+                      className="mac-slider"
                     />
                   </div>
                 )}
@@ -711,7 +708,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
       </div>
 
       {/* Software Gamma & Color Temperature Fine Tuning */}
-      <div className="mac-card p-5 space-y-4">
+      <div className="mac-card p-4 space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-[var(--mac-teal-bar)]" />
@@ -727,7 +724,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                 software_brightness: 100,
               })
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-[var(--mac-btn-bg)] hover:bg-[var(--mac-btn-hover)] text-[var(--mac-text)] shadow-[var(--mac-btn-shadow)] transition cursor-pointer"
+            className="mac-btn-secondary py-1 px-2.5 text-[11.5px]"
           >
             <RotateCcw className="w-3 h-3" />
             <span>{t("重置微调")}</span>
@@ -755,7 +752,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                   warmth: Number(e.target.value),
                 })
               }
-              className="w-full h-1.5 accent-[var(--mac-orange-bar)] cursor-pointer"
+              className="mac-slider"
             />
           </div>
 
@@ -778,7 +775,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                   gamma: Number(e.target.value),
                 })
               }
-              className="w-full h-1.5 accent-[var(--mac-accent)] cursor-pointer"
+              className="mac-slider"
             />
           </div>
 
@@ -800,7 +797,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
                   software_brightness: Number(e.target.value),
                 })
               }
-              className="w-full h-1.5 accent-[var(--mac-teal-bar)] cursor-pointer"
+              className="mac-slider"
             />
           </div>
         </div>
@@ -826,7 +823,7 @@ export const DisplayView: React.FC<DisplayViewProps> = ({
       </div>
 
       {/* Display Hardware Details */}
-      <div className="mac-card p-5 space-y-2">
+      <div className="mac-card p-4 space-y-2">
         <div className="flex items-center justify-between pb-1">
           <span className="text-[13px] font-semibold text-[var(--mac-text)]">
             {t("显示器规格信息")}

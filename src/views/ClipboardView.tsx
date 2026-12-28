@@ -206,14 +206,14 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-[13.5px] font-semibold text-[var(--mac-text)]">
+                <h2 className="text-[13px] font-semibold text-[var(--mac-text)]">
                   {t("剪贴板历史")}
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums bg-[var(--mac-grouped)] text-[var(--mac-text-secondary)]">
                   {entries.length} / 10
                 </span>
               </div>
-              <p className="text-[11.5px] text-[var(--mac-text-secondary)] mt-0.5">
+              <p className="text-[11px] text-[var(--mac-text-secondary)] mt-0.5">
                 {t("自动记录系统最近 10 条文本与文件/视频复制记录，重启后仍保留")}
               </p>
             </div>
@@ -227,13 +227,23 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("搜索剪贴板记录…")}
-                className="mac-input pl-8 pr-3 py-1.5 w-52"
+                className="mac-input pl-8 pr-7 py-1.5 w-52"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("清空")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--mac-text-tertiary)] hover:text-[var(--mac-text)] text-xs leading-none cursor-pointer"
+                >
+                  ×
+                </button>
+              )}
             </div>
             <button
               onClick={handleClear}
               disabled={entries.length === 0}
-              className="mac-btn-secondary text-[var(--mac-red)] disabled:text-[var(--mac-text-tertiary)]"
+              className="mac-btn-destructive-soft"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>{t("清空历史")}</span>
@@ -242,10 +252,7 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
         </div>
 
         {errorToast && (
-          <div
-            className="mt-3 px-3 py-2 rounded-lg text-[12px]"
-            style={{ background: "var(--mac-red-soft)", color: "var(--mac-red)" }}
-          >
+          <div className="mt-3 mac-banner mac-banner-error">
             {errorToast}
           </div>
         )}
@@ -253,18 +260,18 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
 
       {/* History List */}
       {loading ? (
-        <div className="mac-card p-10 text-center text-[12.5px] text-[var(--mac-text-secondary)]">
+        <div className="mac-card mac-empty-state text-[12px] text-[var(--mac-text-secondary)]">
           {t("正在加载剪贴板历史…")}
         </div>
       ) : entries.length === 0 ? (
-        <div className="mac-card p-12 flex flex-col items-center justify-center text-center">
+        <div className="mac-card mac-empty-state">
           <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center mb-3"
+            className="mac-empty-icon"
             style={{ background: "var(--mac-orange-soft)", color: "var(--mac-orange)" }}
           >
             <ClipboardList className="w-5 h-5" />
           </div>
-          <div className="text-[13.5px] font-semibold text-[var(--mac-text)]">
+          <div className="text-[13px] font-semibold text-[var(--mac-text)]">
             {t("暂无剪贴板记录")}
           </div>
           <p className="text-[12px] text-[var(--mac-text-secondary)] mt-1 max-w-sm">
@@ -272,11 +279,11 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
           </p>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="mac-card p-10 text-center text-[12.5px] text-[var(--mac-text-secondary)]">
+        <div className="mac-card mac-empty-state text-[12px] text-[var(--mac-text-secondary)]">
           {t("没有匹配的剪贴板记录")}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {filtered.map((entry, idx) => {
             const isCopied = copiedId === entry.id;
             const isFiles = entry.kind === "files";
@@ -289,12 +296,12 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
             return (
               <div
                 key={entry.id}
-                className="mac-card p-3.5 transition hover:ring-1 hover:ring-[var(--mac-border)]"
+                className="mac-card p-4"
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
                   <div className="flex items-center gap-2 text-[11px] text-[var(--mac-text-secondary)] tabular-nums">
                     <span
-                      className="px-1.5 py-0.5 rounded font-semibold"
+                      className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold"
                       style={
                         idx === 0 && !query.trim()
                           ? { background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }
@@ -305,7 +312,7 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
                     </span>
                     {fileMeta && (
                       <span
-                        className="px-1.5 py-0.5 rounded font-medium"
+                        className="px-2 py-0.5 rounded-full text-[10.5px] font-medium"
                         style={{ background: fileMeta.bg, color: fileMeta.color }}
                       >
                         {fileMeta.label}
@@ -378,10 +385,11 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
 
                     <button
                       onClick={() => handleCopy(entry)}
-                      className={
+                      className="mac-btn-secondary py-1 px-2.5 text-[11.5px]"
+                      style={
                         isCopied
-                          ? "mac-btn-primary py-1 px-2.5 text-[11.5px]"
-                          : "mac-btn-secondary py-1 px-2.5 text-[11.5px]"
+                          ? { background: "var(--mac-green-soft)", color: "var(--mac-green)", boxShadow: "none" }
+                          : undefined
                       }
                     >
                       {isCopied ? (
@@ -400,7 +408,7 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ onSendToConverter 
                     <button
                       onClick={() => handleDelete(entry.id)}
                       title={t("删除")}
-                      className="p-1.5 rounded-md text-[var(--mac-text-tertiary)] hover:text-[var(--mac-red)] hover:bg-[var(--mac-red-soft)] transition cursor-pointer"
+                      className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

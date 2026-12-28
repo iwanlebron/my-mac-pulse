@@ -472,7 +472,7 @@ export const PopoverView: React.FC = () => {
                 <span
                   className="w-4 h-4 rounded-[5px] flex items-center justify-center"
                   style={{
-                    background: "rgba(50, 173, 230, 0.16)",
+                    background: "var(--mac-teal-soft)",
                     color: "var(--mac-teal)",
                   }}
                 >
@@ -658,7 +658,7 @@ export const PopoverView: React.FC = () => {
                             value: val,
                           }).catch(() => {});
                         }}
-                        className="w-full h-1.5 accent-[var(--mac-accent)] cursor-pointer"
+                        className="mac-slider"
                       />
                     </div>
                   )}
@@ -785,7 +785,7 @@ export const PopoverView: React.FC = () => {
             <div className="flex items-center gap-2 min-w-0">
               <span
                 className="w-5 h-5 rounded-[6px] flex items-center justify-center shrink-0"
-                style={{ background: "rgba(50, 173, 230, 0.16)", color: "var(--mac-teal)" }}
+                style={{ background: "var(--mac-teal-soft)", color: "var(--mac-teal)" }}
               >
                 <Box className="w-3 h-3" />
               </span>

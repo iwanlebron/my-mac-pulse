@@ -19,7 +19,14 @@ export const SpeedGauge: React.FC<SpeedGaugeProps> = ({ mbps, phase }) => {
   const arcLen = (sweep / 360) * circumference;
   const dashOffset = arcLen * (1 - norm);
 
-  const phaseColor = phase === "running" ? "var(--mac-accent)" : "var(--mac-green-bar)";
+  const phaseColor =
+    phase === "running"
+      ? "var(--mac-accent)"
+      : phase === "error"
+        ? "var(--mac-red-bar)"
+        : phase === "done"
+          ? "var(--mac-green-bar)"
+          : "var(--mac-text-tertiary)";
   const phaseLabel = {
     idle: t("就绪"),
     running: mbps == null ? t("准备中…") : t("实时下载"),

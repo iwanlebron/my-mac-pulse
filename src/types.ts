@@ -702,3 +702,134 @@ export interface ClipboardEntry {
   char_count: number;
   line_count: number;
 }
+
+export interface RecorderStatus {
+  recording: boolean;
+  started_at_ms: number | null;
+  mode: "fullscreen" | "selection" | string | null;
+  output_path: string | null;
+  max_duration_sec: number | null;
+  has_permission: boolean;
+  has_ffmpeg: boolean;
+  save_dir: string;
+  display_count: number;
+}
+
+export interface RecordingFile {
+  path: string;
+  name: string;
+  ext: string;
+  size_bytes: number;
+  created_at_ms: number;
+}
+
+export interface RecordingFinishedEvent {
+  file: RecordingFile | null;
+  cancelled: boolean;
+  error: string | null;
+}
+
+export interface RecordingRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface StartRecordingOptions {
+  mode: "fullscreen" | "selection";
+  display_index: number | null;
+  region?: RecordingRegion | null;
+  capture_mic: boolean;
+  capture_system_audio: boolean;
+  show_clicks: boolean;
+  show_cursor: boolean;
+  max_duration_sec: number | null;
+  hide_window: boolean;
+}
+
+export interface ServerGroup {
+  id: string;
+  name: string;
+  color?: string | null;
+  order: number;
+}
+
+export type ServerAuthType = "password" | "key" | "agent";
+
+export interface RemoteServer {
+  id: string;
+  name: string;
+  group_id: string;
+  host: string;
+  port: number;
+  username: string;
+  auth_type: ServerAuthType | string;
+  credential_id?: string | null;
+  password?: string | null;
+  private_key_path?: string | null;
+  passphrase?: string | null;
+  default_remote_path?: string | null;
+  note?: string | null;
+  last_connected_at_ms?: number | null;
+}
+
+export interface RemoteServersSnapshot {
+  groups: ServerGroup[];
+  servers: RemoteServer[];
+  connected_ids: string[];
+}
+
+export interface ConnectionInfo {
+  server_id: string;
+  home_path: string;
+  initial_path: string;
+  latency_ms: number;
+}
+
+export interface SftpEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  is_symlink: boolean;
+  size: number;
+  permissions: string;
+  modified_ms: number | null;
+}
+
+export interface SftpDirListing {
+  path: string;
+  entries: SftpEntry[];
+}
+
+export interface SftpFilePreview {
+  path: string;
+  content: string;
+  size_bytes: number;
+  truncated: boolean;
+  is_binary: boolean;
+}
+
+export interface SshShellDataEvent {
+  server_id: string;
+  shell_id: number;
+  data: number[];
+}
+
+export interface SshShellClosedEvent {
+  server_id: string;
+  shell_id: number;
+  reason?: string | null;
+}
+
+export interface SftpTransferProgressEvent {
+  transfer_id: string;
+  server_id: string;
+  direction: "upload" | "download" | string;
+  file_name: string;
+  remote_path: string;
+  transferred_bytes: number;
+  total_bytes: number;
+  done: boolean;
+  error: string | null;
+}

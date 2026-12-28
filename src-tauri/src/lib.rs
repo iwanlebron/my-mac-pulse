@@ -12,6 +12,8 @@ mod i18n;
 mod iphone;
 mod local_ai;
 mod metrics;
+mod recorder;
+mod remote_servers;
 mod speedtest;
 mod tray;
 mod tray_icon;
@@ -33,6 +35,8 @@ use i18n::tr;
 use iphone::IphoneState;
 use local_ai::LocalAiState;
 use metrics::{HardwareSampler, MetricsState};
+use recorder::ScreenRecorderState;
+use remote_servers::RemoteServersState;
 use speedtest::SpeedTestState;
 use updater::UpdaterState;
 
@@ -189,9 +193,11 @@ pub fn run() {
     let iphone_state = Arc::new(IphoneState::new());
     let airpods_state = Arc::new(AirPodsState::new());
     let local_ai_state = LocalAiState::new();
+    let recorder_state = ScreenRecorderState::new();
 
     let metrics_for_loop = Arc::clone(&metrics_state);
     let local_ai_for_exit = Arc::clone(&local_ai_state);
+    let recorder_for_exit = Arc::clone(&recorder_state);
 
     let app = tauri::Builder::default()
         .manage(metrics_state)
@@ -201,6 +207,7 @@ pub fn run() {
         .manage(iphone_state)
         .manage(airpods_state)
         .manage(local_ai_state)
+        .manage(recorder_state)
         .invoke_handler(tauri::generate_handler![
             open_main_window,
             open_settings_window,
@@ -230,6 +237,18 @@ pub fn run() {
             clipboard::copy_clipboard_entry,
             clipboard::delete_clipboard_entry,
             clipboard::clear_clipboard_history,
+            recorder::get_recorder_status,
+            recorder::list_recordings,
+            recorder::start_screen_recording,
+            recorder::stop_screen_recording,
+            recorder::convert_recording,
+            recorder::open_recording_file,
+            recorder::delete_recording_file,
+            recorder::open_recordings_folder,
+            recorder::open_screen_recording_settings,
+            recorder::open_region_selector,
+            recorder::complete_region_selection,
+            recorder::open_video_player,
             brew::get_brew_overview,
             brew::search_brew,
             brew::control_brew_service,
@@ -285,6 +304,27 @@ pub fn run() {
             updater::install_update,
             updater::cancel_update,
             updater::open_downloaded_dmg,
+            remote_servers::get_remote_servers_state,
+            remote_servers::save_server_group,
+            remote_servers::delete_server_group,
+            remote_servers::save_remote_server,
+            remote_servers::delete_remote_server,
+            remote_servers::import_ssh_config,
+            remote_servers::pick_local_files,
+            remote_servers::connect_remote_server,
+            remote_servers::disconnect_remote_server,
+            remote_servers::open_ssh_in_terminal,
+            remote_servers::start_ssh_shell,
+            remote_servers::write_ssh_shell,
+            remote_servers::resize_ssh_shell,
+            remote_servers::close_ssh_shell,
+            remote_servers::sftp_list_dir,
+            remote_servers::sftp_read_file_preview,
+            remote_servers::sftp_upload_files,
+            remote_servers::sftp_download_file,
+            remote_servers::sftp_create_dir,
+            remote_servers::sftp_delete_entry,
+            remote_servers::sftp_rename_entry,
         ])
         .setup(move |app| {
             autostart::sync_bundle_path_if_enabled();
@@ -299,6 +339,7 @@ pub fn run() {
             app.manage(SpeedTestState::new(app.path().app_data_dir().ok()));
             app.manage(Arc::new(DisplayState::new(app.path().app_data_dir().ok())));
             app.manage(Arc::new(ClipboardState::new(app.path().app_data_dir().ok())));
+            app.manage(Arc::new(RemoteServersState::new(app.path().app_data_dir().ok())));
             app.manage(disk_bench::DiskBenchState::new());
             // Attach native macOS Application Menu with "设置… (⌘,)" and "检查更新…"
             if let Ok(menu) = Menu::default(app.handle()) {
@@ -459,6 +500,10 @@ pub fn run() {
 
     app.run(move |app_handle, event| {
         if let RunEvent::Exit = event {
+            if let Some(remote_state) = app_handle.try_state::<Arc<RemoteServersState>>() {
+                remote_state.shutdown_sync();
+            }
+            recorder_for_exit.shutdown_sync();
             local_ai_for_exit.shutdown_sync();
         }
         if let RunEvent::Reopen { .. } = event {

@@ -11,9 +11,11 @@ import {
   Pause,
   Play,
   Sparkles,
+  Video,
   WrapText,
 } from "lucide-react";
 import { useI18n } from "../i18n";
+import { ScreenRecorderPanel } from "../components/ScreenRecorderPanel";
 import {
   escapeJsonString,
   formatJson,
@@ -26,7 +28,7 @@ import {
 } from "../utils/converter";
 import { formatBytes } from "../utils/format";
 
-export type ConverterTab = "json" | "timestamp";
+export type ConverterTab = "json" | "timestamp" | "recorder";
 
 interface ConverterViewProps {
   initialPayload?: { mode: ConverterTab; content: string; nonce: number } | null;
@@ -70,7 +72,7 @@ function formatRelativeOffset(targetMs: number, nowMs: number, locale: "zh-CN" |
 
 export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) => {
   const { t, locale } = useI18n();
-  const [subTab, setSubTab] = useState<ConverterTab>("json");
+  const [subTab, setSubTab] = useState<ConverterTab>("recorder");
 
   // JSON formatter state
   const [jsonInput, setJsonInput] = useState("");
@@ -162,8 +164,17 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
   return (
     <div className="space-y-4 pb-6">
       {/* Header & Mode Switcher */}
-      <div className="mac-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="mac-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="mac-segmented">
+          <button
+            onClick={() => setSubTab("recorder")}
+            className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+              subTab === "recorder" ? "mac-segment-btn-active" : ""
+            }`}
+          >
+            <Video className="w-3.5 h-3.5" />
+            <span>{t("屏幕录制")}</span>
+          </button>
           <button
             onClick={() => setSubTab("json")}
             className={`mac-segment-btn inline-flex items-center gap-1.5 ${
@@ -213,7 +224,7 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
                 setJsonCustomOutput(null);
                 setJsonCustomError(null);
               }}
-              className={jsonMinify ? "mac-btn-primary py-1 px-2.5 text-[11.5px]" : "mac-btn-secondary py-1 px-2.5 text-[11.5px]"}
+              className={`mac-btn-toggle ${jsonMinify ? "mac-btn-toggle-active" : ""}`}
             >
               <Minimize2 className="w-3.5 h-3.5" />
               <span>{t("压缩")}</span>
@@ -225,7 +236,7 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
                 setJsonCustomOutput(null);
                 setJsonCustomError(null);
               }}
-              className={jsonSortKeys ? "mac-btn-primary py-1 px-2.5 text-[11.5px]" : "mac-btn-secondary py-1 px-2.5 text-[11.5px]"}
+              className={`mac-btn-toggle ${jsonSortKeys ? "mac-btn-toggle-active" : ""}`}
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
               <span>{t("键排序")}</span>
@@ -266,7 +277,7 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
               <span>{t("清空")}</span>
             </button>
           </div>
-        ) : (
+        ) : subTab === "timestamp" ? (
           <div className="flex items-center gap-2">
             <button
               onClick={() => setClockRunning((v) => !v)}
@@ -276,16 +287,19 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
               <span>{clockRunning ? t("暂停时钟") : t("恢复时钟")}</span>
             </button>
           </div>
-        )}
+        ) : null}
       </div>
+
+      {/* Screen Recorder Panel */}
+      {subTab === "recorder" && <ScreenRecorderPanel />}
 
       {/* JSON Formatter Panel */}
       {subTab === "json" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Input */}
-          <div className="mac-card p-3.5 flex flex-col">
+          <div className="mac-card p-4 flex flex-col">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[12px] font-semibold text-[var(--mac-text)]">
+              <span className="text-[13px] font-semibold text-[var(--mac-text)]">
                 {t("输入 JSON")}
               </span>
               <span className="text-[11px] text-[var(--mac-text-tertiary)] tabular-nums">
@@ -306,10 +320,10 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
           </div>
 
           {/* Output */}
-          <div className="mac-card p-3.5 flex flex-col">
+          <div className="mac-card p-4 flex flex-col">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[12px] font-semibold text-[var(--mac-text)]">
+                <span className="text-[13px] font-semibold text-[var(--mac-text)]">
                   {t("格式化结果")}
                 </span>
                 {jsonCustomOutput === null && jsonResult.ok && (
@@ -335,10 +349,11 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
               <button
                 onClick={() => copyValue("json-out", displayJsonOutput)}
                 disabled={!displayJsonOutput}
-                className={
+                className="mac-btn-secondary py-1 px-2.5 text-[11.5px]"
+                style={
                   copiedKey === "json-out"
-                    ? "mac-btn-primary py-1 px-2.5 text-[11.5px]"
-                    : "mac-btn-secondary py-1 px-2.5 text-[11.5px]"
+                    ? { background: "var(--mac-green-soft)", color: "var(--mac-green)", boxShadow: "none" }
+                    : undefined
                 }
               >
                 {copiedKey === "json-out" ? (
@@ -380,32 +395,29 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
       {subTab === "timestamp" && (
         <div className="space-y-4">
           {/* Live Clock Strip */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
               {
                 key: "now-sec",
                 label: t("当前时间戳 (秒)"),
                 value: String(nowSec),
-                accent: "var(--mac-accent)",
               },
               {
                 key: "now-ms",
                 label: t("当前时间戳 (毫秒)"),
                 value: String(nowMs),
-                accent: "var(--mac-teal)",
               },
               {
                 key: "now-local",
                 label: t("当前本地时间"),
                 value: formatLocalDateTime(nowDate, false),
-                accent: "var(--mac-green)",
               },
             ].map((item) => (
               <button
                 key={item.key}
                 onClick={() => copyValue(item.key, item.value)}
                 title={t("点击复制")}
-                className="mac-card p-3.5 text-left transition hover:ring-1 hover:ring-[var(--mac-accent)] cursor-pointer group"
+                className="mac-card p-4 text-left transition hover:bg-[var(--mac-hover)] cursor-pointer group"
               >
                 <div className="flex items-center justify-between text-[11px] text-[var(--mac-text-secondary)]">
                   <span>{item.label}</span>
@@ -415,10 +427,7 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
                     <Copy className="w-3 h-3 text-[var(--mac-text-tertiary)] opacity-0 group-hover:opacity-100 transition" />
                   )}
                 </div>
-                <div
-                  className="mt-1.5 text-[14px] font-semibold font-mono tabular-nums truncate"
-                  style={{ color: item.accent }}
-                >
+                <div className="mt-1.5 text-[14px] font-semibold font-mono tabular-nums text-[var(--mac-text)] truncate">
                   {item.value}
                 </div>
               </button>

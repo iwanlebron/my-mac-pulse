@@ -6,7 +6,6 @@ import {
   Activity,
   Bot,
   Box,
-  Braces,
   ClipboardList,
   Code2,
   Cpu,
@@ -14,8 +13,11 @@ import {
   Headphones,
   Monitor,
   Package,
+  PanelLeft,
+  Server,
   Settings,
   Smartphone,
+  Wrench,
 } from "lucide-react";
 import { AirPodsSnapshot, DisplaySnapshot, IphoneSnapshot, SystemSnapshot } from "./types";
 import { HardwareView } from "./views/HardwareView";
@@ -30,10 +32,13 @@ import { AirPodsView } from "./views/AirPodsView";
 import { DisplayView } from "./views/DisplayView";
 import { ClipboardView } from "./views/ClipboardView";
 import { ConverterTab, ConverterView } from "./views/ConverterView";
+import { RemoteServersView } from "./views/RemoteServersView";
 import { SettingsView } from "./views/SettingsView";
 import { PopoverView } from "./views/PopoverView";
+import { RegionSelectorView } from "./views/RegionSelectorView";
+import { VideoPlayerView } from "./views/VideoPlayerView";
 
-type TabId = "hardware" | "network" | "homebrew" | "docker" | "go" | "ai" | "local_ai" | "iphone" | "airpods" | "display" | "clipboard" | "converter";
+type TabId = "hardware" | "network" | "homebrew" | "docker" | "go" | "ai" | "local_ai" | "iphone" | "airpods" | "display" | "clipboard" | "converter" | "servers";
 
 // Only monitoring tabs subscribe to live samples. Rust retains the last 60 while away.
 function MonitorView({
@@ -72,9 +77,18 @@ function MonitorView({
   );
 }
 
+const SIDEBAR_COLLAPSED_KEY = "mymacpulse.sidebarCollapsed";
+
 const MainLayout: React.FC = () => {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<TabId>("hardware");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [iphoneSnapshot, setIphoneSnapshot] = useState<IphoneSnapshot | null>(null);
   const [iphoneRefreshing, setIphoneRefreshing] = useState(false);
   const [airpodsSnapshot, setAirpodsSnapshot] = useState<AirPodsSnapshot | null>(null);
@@ -86,6 +100,29 @@ const MainLayout: React.FC = () => {
     content: string;
     nonce: number;
   } | null>(null);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "\\") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const refreshIphone = async () => {
     setIphoneRefreshing(true);
@@ -141,7 +178,7 @@ const MainLayout: React.FC = () => {
 
     const unlistenNav = listen<string>("app://navigate", (ev) => {
       const target = ev.payload as TabId;
-      if (["hardware", "network", "homebrew", "docker", "go", "ai", "local_ai", "iphone", "airpods", "display", "clipboard", "converter"].includes(target)) {
+      if (["hardware", "network", "homebrew", "docker", "go", "ai", "local_ai", "iphone", "airpods", "display", "clipboard", "converter", "servers"].includes(target)) {
         setActiveTab(target);
       }
     });
@@ -279,9 +316,15 @@ const MainLayout: React.FC = () => {
         },
         {
           id: "converter",
-          label: t("编码转换"),
-          icon: <Braces className="w-4 h-4" />,
+          label: t("工具集合"),
+          icon: <Wrench className="w-4 h-4" />,
           iconColor: "text-[var(--mac-teal-bar)]",
+        },
+        {
+          id: "servers",
+          label: t("远程服务器"),
+          icon: <Server className="w-4 h-4" />,
+          iconColor: "text-[var(--mac-purple-bar)]",
         },
       ],
     },
@@ -293,37 +336,57 @@ const MainLayout: React.FC = () => {
     <div className="flex h-screen w-screen bg-transparent overflow-hidden">
       {/* Native macOS Translucent Vibrancy Sidebar */}
       <aside
-        className="w-56 shrink-0 border-r border-[var(--mac-border)] flex flex-col justify-between"
+        className={`shrink-0 border-r border-[var(--mac-border)] flex flex-col justify-between overflow-hidden transition-[width] duration-200 ease-out ${
+          sidebarCollapsed ? "w-[76px]" : "w-56"
+        }`}
         style={{ background: "var(--mac-sidebar-tint)" }}
       >
-        <div>
+        <div className="flex-1 flex flex-col min-h-0">
           {/* Traffic lights clearance drag region */}
-          <div data-tauri-drag-region className="h-12 flex items-center justify-end px-3.5">
-            <span className="text-[11px] font-semibold tracking-tight text-[var(--mac-text-tertiary)] pointer-events-none">
-              MyMacPulse
-            </span>
+          <div data-tauri-drag-region className="h-12 shrink-0 flex items-center justify-end px-3.5">
+            {!sidebarCollapsed && (
+              <span className="text-[11px] font-semibold tracking-tight text-[var(--mac-text-tertiary)] pointer-events-none truncate">
+                MyMacPulse
+              </span>
+            )}
           </div>
 
-          <nav className="px-2.5 space-y-4">
-            {navGroups.map((group) => (
+          <nav className={`flex-1 overflow-y-auto px-2.5 pb-2 ${sidebarCollapsed ? "space-y-1" : "space-y-4"}`}>
+            {navGroups.map((group, groupIndex) => (
               <div key={group.title} className="space-y-0.5">
-                <div className="px-2.5 pb-1 text-[11px] font-semibold text-[var(--mac-text-tertiary)]">
-                  {group.title}
-                </div>
+                {sidebarCollapsed ? (
+                  groupIndex > 0 && (
+                    <div className="mx-2 my-1.5 border-t border-[var(--mac-border)] opacity-60" />
+                  )
+                ) : (
+                  <div className="px-2.5 pb-1 text-[11px] font-semibold text-[var(--mac-text-tertiary)] truncate">
+                    {group.title}
+                  </div>
+                )}
                 {group.items.map((item) => {
                   const active = activeTab === item.id;
                   return (
                     <button
                       key={item.id}
                       onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition cursor-pointer ${
+                      title={sidebarCollapsed ? item.label : undefined}
+                      aria-label={item.label}
+                      className={`w-full flex items-center rounded-[7px] text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                        sidebarCollapsed
+                          ? "justify-center px-0 py-2"
+                          : "gap-2.5 px-2.5 py-[6px]"
+                      } ${
                         active
-                          ? "bg-[var(--mac-accent)] text-white shadow-xs"
+                          ? "bg-[var(--mac-accent)] text-white shadow-[0_1px_2px_rgba(0,122,255,0.28)]"
                           : "text-[var(--mac-text)] hover:bg-[var(--mac-hover)]"
                       }`}
                     >
-                      <span className={active ? "text-white" : item.iconColor}>{item.icon}</span>
-                      <span className="truncate flex-1 text-left">{item.label}</span>
+                      <span className={`shrink-0 ${active ? "text-white" : item.iconColor}`}>
+                        {item.icon}
+                      </span>
+                      {!sidebarCollapsed && (
+                        <span className="truncate flex-1 text-left">{item.label}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -332,14 +395,34 @@ const MainLayout: React.FC = () => {
           </nav>
         </div>
 
-        {/* Minimal macOS Settings entry */}
-        <div className="p-2.5 border-t border-[var(--mac-border)]">
+        {/* Minimal macOS Settings entry & Sidebar toggle */}
+        <div
+          className={`p-2.5 border-t border-[var(--mac-border)] flex ${
+            sidebarCollapsed ? "flex-col items-center gap-1" : "items-center gap-1"
+          }`}
+        >
           <button
             onClick={() => invoke("open_settings_window")}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
+            title={sidebarCollapsed ? t("设置") : undefined}
+            aria-label={t("设置")}
+            className={`flex items-center rounded-lg text-[13px] font-medium text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer ${
+              sidebarCollapsed ? "w-full justify-center px-0 py-2" : "flex-1 gap-2.5 px-2.5 py-1.5"
+            }`}
           >
-            <Settings className="w-4 h-4" />
-            <span>{t("设置")}</span>
+            <Settings className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && <span>{t("设置")}</span>}
+          </button>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={`${sidebarCollapsed ? t("展开侧边栏") : t("收起侧边栏")} (⌘\\)`}
+            aria-label={sidebarCollapsed ? t("展开侧边栏") : t("收起侧边栏")}
+            aria-expanded={!sidebarCollapsed}
+            className={`flex items-center justify-center rounded-lg text-[var(--mac-text-tertiary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer ${
+              sidebarCollapsed ? "w-full py-2" : "w-8 h-8 shrink-0"
+            }`}
+          >
+            <PanelLeft className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           </button>
         </div>
       </aside>
@@ -358,45 +441,48 @@ const MainLayout: React.FC = () => {
         </header>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {(activeTab === "hardware" || activeTab === "network") && (
-            <MonitorView tab={activeTab} />
-          )}
-          {activeTab === "homebrew" && <HomebrewView />}
-          {activeTab === "docker" && <DockerView />}
-          {activeTab === "go" && <GoVersionsView />}
-          {activeTab === "ai" && <AiUsageView />}
-          {activeTab === "local_ai" && <LocalAiView />}
-          {activeTab === "iphone" && (
-            <IphoneView
-              snapshot={iphoneSnapshot}
-              onRefresh={refreshIphone}
-              refreshing={iphoneRefreshing}
-            />
-          )}
-          {activeTab === "airpods" && (
-            <AirPodsView
-              snapshot={airpodsSnapshot}
-              onRefresh={refreshAirpods}
-              refreshing={airpodsRefreshing}
-            />
-          )}
-          {activeTab === "display" && (
-            <DisplayView
-              snapshot={displaySnapshot}
-              onRefresh={refreshDisplay}
-              onUpdateSnapshot={setDisplaySnapshot}
-              refreshing={displayRefreshing}
-            />
-          )}
-          {activeTab === "clipboard" && (
-            <ClipboardView
-              onSendToConverter={(mode, content) => {
-                setConverterPayload({ mode, content, nonce: Date.now() });
-                setActiveTab("converter");
-              }}
-            />
-          )}
-          {activeTab === "converter" && <ConverterView initialPayload={converterPayload} />}
+          <div className="w-full h-full">
+            {(activeTab === "hardware" || activeTab === "network") && (
+              <MonitorView tab={activeTab} />
+            )}
+            {activeTab === "homebrew" && <HomebrewView />}
+            {activeTab === "docker" && <DockerView />}
+            {activeTab === "go" && <GoVersionsView />}
+            {activeTab === "ai" && <AiUsageView />}
+            {activeTab === "local_ai" && <LocalAiView />}
+            {activeTab === "iphone" && (
+              <IphoneView
+                snapshot={iphoneSnapshot}
+                onRefresh={refreshIphone}
+                refreshing={iphoneRefreshing}
+              />
+            )}
+            {activeTab === "airpods" && (
+              <AirPodsView
+                snapshot={airpodsSnapshot}
+                onRefresh={refreshAirpods}
+                refreshing={airpodsRefreshing}
+              />
+            )}
+            {activeTab === "display" && (
+              <DisplayView
+                snapshot={displaySnapshot}
+                onRefresh={refreshDisplay}
+                onUpdateSnapshot={setDisplaySnapshot}
+                refreshing={displayRefreshing}
+              />
+            )}
+            {activeTab === "clipboard" && (
+              <ClipboardView
+                onSendToConverter={(mode, content) => {
+                  setConverterPayload({ mode, content, nonce: Date.now() });
+                  setActiveTab("converter");
+                }}
+              />
+            )}
+            {activeTab === "converter" && <ConverterView initialPayload={converterPayload} />}
+            {activeTab === "servers" && <RemoteServersView />}
+          </div>
         </div>
       </main>
     </div>
@@ -411,5 +497,7 @@ export default function App() {
 
   if (windowType === "settings") return <SettingsView />;
   if (windowType === "popover") return <PopoverView />;
+  if (windowType === "region_selector") return <RegionSelectorView />;
+  if (windowType === "video_player") return <VideoPlayerView />;
   return <MainLayout />;
 }

@@ -223,13 +223,10 @@ export const AiUsageView: React.FC = () => {
   return (
     <div className="space-y-4 pb-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-[14px] font-semibold text-[var(--mac-text)]">{t("AI 用量")}</h2>
-          <p className="text-xs text-[var(--mac-text-secondary)]">
-            {t("官方剩余额度 (AGY + GPT/Codex) 与本地全量会话 Token 统计")}
-          </p>
-        </div>
+      <div className="mac-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[12px] text-[var(--mac-text-secondary)]">
+          {t("官方剩余额度 (AGY + GPT/Codex) 与本地全量会话 Token 统计")}
+        </p>
         <div className="flex items-center gap-2.5">
           <span className="text-[11px] text-[var(--mac-text-tertiary)]">
             {t("每 5 分钟自动更新")}
@@ -252,18 +249,19 @@ export const AiUsageView: React.FC = () => {
 
       {toast && (
         <div
-          className="flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium"
-          style={{ background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }}
+          className={`mac-banner ${
+            /失败|错误|error|fail/i.test(toast) ? "mac-banner-error" : "mac-banner-info"
+          }`}
         >
           <span>{toast}</span>
-          <button onClick={() => setToast(null)} className="hover:underline cursor-pointer">
+          <button onClick={() => setToast(null)} className="hover:underline shrink-0 ml-2 cursor-pointer">
             {t("关闭")}
           </button>
         </div>
       )}
 
       {/* Side-by-side Live Quota Cards */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* AGY Card */}
         <div className="mac-card p-4">
           <div className="flex items-center justify-between mb-3">
@@ -305,8 +303,8 @@ export const AiUsageView: React.FC = () => {
                   {[...group.buckets]
                     .sort((a, b) => agyWindowOrder(a.window) - agyWindowOrder(b.window))
                     .map((b) => (
-                    <div key={b.id} className="mac-subcard p-2.5">
-                      <div className="flex items-center justify-between text-xs mb-1">
+                    <div key={b.id} className="mac-subcard p-3">
+                      <div className="flex items-center justify-between text-xs mb-1.5">
                         <span className="text-[var(--mac-text-secondary)]">
                           {b.window === "5h" ? t("5 小时窗口剩余") : t("每周限额剩余")}
                         </span>
@@ -380,7 +378,7 @@ export const AiUsageView: React.FC = () => {
                         {quotas.gpt.primary.remaining_percent.toFixed(1)}%
                       </span>
                     </div>
-                    <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--mac-track)" }}>
+                    <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--mac-track)" }}>
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
@@ -406,7 +404,7 @@ export const AiUsageView: React.FC = () => {
                         {quotas.gpt.secondary.remaining_percent.toFixed(1)}%
                       </span>
                     </div>
-                    <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--mac-track)" }}>
+                    <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--mac-track)" }}>
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
@@ -472,13 +470,13 @@ export const AiUsageView: React.FC = () => {
             {t("正在聚合本地 AGY 与 Codex 历史日志...")}
           </div>
         ) : (
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="mac-subcard p-3">
               <div className="text-[11px] text-[var(--mac-text-secondary)]">{t("AGY 总 Token")}</div>
-              <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: "var(--mac-accent)" }}>
+              <div className="mt-1 text-xl font-semibold text-[var(--mac-text)] tabular-nums">
                 {formatTokens(locale, agyBucket?.total_tokens ?? 0)}
               </div>
-              <div className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums">
+              <div className="text-[10.5px] text-[var(--mac-text-tertiary)] tabular-nums">
                 {count(agyBucket?.session_count ?? 0, "个会话")} · {t("输出")} {formatTokens(locale, agyBucket?.output_tokens ?? 0)}
               </div>
             </div>
@@ -487,16 +485,16 @@ export const AiUsageView: React.FC = () => {
               <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: "var(--mac-green)" }}>
                 {(analytics?.agy_cache_hit_rate ?? 0).toFixed(1)}%
               </div>
-              <div className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums">
+              <div className="text-[10.5px] text-[var(--mac-text-tertiary)] tabular-nums">
                 {t("命中")} {formatTokens(locale, agyBucket?.cache_read_tokens ?? 0)} {locale === "en" ? "tokens" : "Tokens"}
               </div>
             </div>
             <div className="mac-subcard p-3">
               <div className="text-[11px] text-[var(--mac-text-secondary)]">{t("GPT / Codex 总 Token")}</div>
-              <div className="mt-1 text-xl font-semibold tabular-nums" style={{ color: "var(--mac-purple)" }}>
+              <div className="mt-1 text-xl font-semibold text-[var(--mac-text)] tabular-nums">
                 {formatTokens(locale, gptBucket?.total_tokens ?? 0)}
               </div>
-              <div className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums">
+              <div className="text-[10.5px] text-[var(--mac-text-tertiary)] tabular-nums">
                 {count(gptBucket?.session_count ?? 0, "个线程")}
               </div>
             </div>
@@ -505,7 +503,7 @@ export const AiUsageView: React.FC = () => {
               <div className="mt-1 text-xl font-semibold text-[var(--mac-text)] tabular-nums">
                 {formatTokens(locale, (agyBucket?.total_tokens ?? 0) + (gptBucket?.total_tokens ?? 0))}
               </div>
-              <div className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums">
+              <div className="text-[10.5px] text-[var(--mac-text-tertiary)] tabular-nums">
                 {t("共")} {count((agyBucket?.session_count ?? 0) + (gptBucket?.session_count ?? 0), "条本地会话")}
               </div>
             </div>
@@ -515,7 +513,7 @@ export const AiUsageView: React.FC = () => {
 
       {/* Model Breakdown */}
       <div className="mac-card p-4">
-        <h4 className="text-xs font-semibold text-[var(--mac-text)] mb-3">{t("各模型 Token 消耗排行")}</h4>
+        <h3 className="text-[13px] font-semibold text-[var(--mac-text)] mb-3">{t("各模型 Token 消耗排行")}</h3>
         <div className="space-y-3">
           {(() => {
             const models = (analytics?.model_breakdown ?? []).slice(0, 12);
@@ -544,7 +542,7 @@ export const AiUsageView: React.FC = () => {
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span
-                          className="text-[9px] px-1.5 py-0.5 rounded font-semibold shrink-0"
+                          className="text-[10.5px] px-1.5 py-0.5 rounded font-medium shrink-0"
                           style={
                             isAgy
                               ? { background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }
