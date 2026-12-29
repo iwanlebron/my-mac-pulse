@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   Eraser,
+  Film,
   Minimize2,
   Pause,
   Play,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "../i18n";
 import { ScreenRecorderPanel } from "../components/ScreenRecorderPanel";
+import { VideoPlayerPanel } from "../components/VideoPlayerPanel";
 import {
   escapeJsonString,
   formatJson,
@@ -28,7 +30,7 @@ import {
 } from "../utils/converter";
 import { formatBytes } from "../utils/format";
 
-export type ConverterTab = "json" | "timestamp" | "recorder";
+export type ConverterTab = "json" | "timestamp" | "recorder" | "player";
 
 interface ConverterViewProps {
   initialPayload?: { mode: ConverterTab; content: string; nonce: number } | null;
@@ -176,6 +178,15 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
             <span>{t("屏幕录制")}</span>
           </button>
           <button
+            onClick={() => setSubTab("player")}
+            className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+              subTab === "player" ? "mac-segment-btn-active" : ""
+            }`}
+          >
+            <Film className="w-3.5 h-3.5" />
+            <span>{t("视频播放")}</span>
+          </button>
+          <button
             onClick={() => setSubTab("json")}
             className={`mac-segment-btn inline-flex items-center gap-1.5 ${
               subTab === "json" ? "mac-segment-btn-active" : ""
@@ -292,6 +303,9 @@ export const ConverterView: React.FC<ConverterViewProps> = ({ initialPayload }) 
 
       {/* Screen Recorder Panel */}
       {subTab === "recorder" && <ScreenRecorderPanel />}
+
+      {/* Video Player Panel */}
+      {subTab === "player" && <VideoPlayerPanel />}
 
       {/* JSON Formatter Panel */}
       {subTab === "json" && (

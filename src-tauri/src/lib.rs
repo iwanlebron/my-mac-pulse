@@ -18,6 +18,7 @@ mod speedtest;
 mod tray;
 mod tray_icon;
 mod updater;
+mod video_player;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +40,7 @@ use recorder::ScreenRecorderState;
 use remote_servers::RemoteServersState;
 use speedtest::SpeedTestState;
 use updater::UpdaterState;
+use video_player::VideoPlayerState;
 
 struct AppMenuItems {
     settings: MenuItem<tauri::Wry>,
@@ -194,6 +196,7 @@ pub fn run() {
     let airpods_state = Arc::new(AirPodsState::new());
     let local_ai_state = LocalAiState::new();
     let recorder_state = ScreenRecorderState::new();
+    let video_player_state = VideoPlayerState::new();
 
     let metrics_for_loop = Arc::clone(&metrics_state);
     let local_ai_for_exit = Arc::clone(&local_ai_state);
@@ -208,6 +211,7 @@ pub fn run() {
         .manage(airpods_state)
         .manage(local_ai_state)
         .manage(recorder_state)
+        .manage(video_player_state)
         .invoke_handler(tauri::generate_handler![
             open_main_window,
             open_settings_window,
@@ -249,6 +253,11 @@ pub fn run() {
             recorder::open_region_selector,
             recorder::complete_region_selection,
             recorder::open_video_player,
+            video_player::get_video_player_capabilities,
+            video_player::pick_video_file,
+            video_player::prepare_local_video,
+            video_player::prepare_live_stream,
+            video_player::open_video_external,
             brew::get_brew_overview,
             brew::search_brew,
             brew::control_brew_service,

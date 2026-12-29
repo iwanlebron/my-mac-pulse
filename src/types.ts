@@ -833,3 +833,27 @@ export interface SftpTransferProgressEvent {
   done: boolean;
   error: string | null;
 }
+
+export interface LocalVideoInfo {
+  id: string;
+  path: string;
+  name: string;
+  ext: string;
+  size_bytes: number;
+  stream_url: string;
+  remux_url: string | null;
+  native_supported: boolean;
+  has_ffmpeg: boolean;
+}
+
+export interface PreparedLiveStream {
+  original_url: string;
+  play_url: string;
+  stream_type: "hls" | "flv" | "mpegts" | "ffmpeg_flv" | "direct" | string;
+  requires_ffmpeg: boolean;
+  has_ffmpeg: boolean;
+}
+
+export interface VideoPlayerCapabilities {
+  has_ffmpeg: boolean;
+}
