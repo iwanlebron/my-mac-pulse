@@ -59,6 +59,23 @@ export interface DiskMetrics {
   total_write_bytes: number;
 }
 
+export interface DiskProcessItem {
+  pid: number;
+  name: string;
+  read_bytes_per_sec: number;
+  write_bytes_per_sec: number;
+  total_read_bytes: number;
+  total_write_bytes: number;
+}
+
+export interface DiskProcessesSnapshot {
+  timestamp_ms: number;
+  warming_up: boolean;
+  active_count: number;
+  total_count: number;
+  processes: DiskProcessItem[];
+}
+
 export interface NetworkMetrics {
   interface_name: string;
   local_ipv4: string;
@@ -66,6 +83,24 @@ export interface NetworkMetrics {
   tx_bytes_per_sec: number;
   total_rx_bytes: number;
   total_tx_bytes: number;
+}
+
+export interface NetworkProcessItem {
+  pid: number;
+  name: string;
+  app_name: string | null;
+  rx_bytes_per_sec: number;
+  tx_bytes_per_sec: number;
+  total_rx_bytes: number;
+  total_tx_bytes: number;
+}
+
+export interface NetworkProcessesSnapshot {
+  timestamp_ms: number;
+  warming_up: boolean;
+  active_count: number;
+  total_count: number;
+  processes: NetworkProcessItem[];
 }
 
 export interface FanInfo {

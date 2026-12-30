@@ -224,6 +224,8 @@ pub fn run() {
             autostart::set_autostart_enabled,
             i18n::get_locale,
             metrics::get_metrics_history,
+            metrics::get_network_processes,
+            metrics::get_disk_processes,
             metrics::get_disk_history,
             metrics::get_tray_config,
             metrics::set_tray_config,

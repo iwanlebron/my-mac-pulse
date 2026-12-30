@@ -1,9 +1,9 @@
 import { useI18n } from "../i18n";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Activity, BatteryCharging, Cpu, Fan, Gauge, HardDrive, MemoryStick, Monitor, Thermometer, Zap } from "lucide-react";
-import { SystemSnapshot } from "../types";
+import { DiskProcessesSnapshot, SystemSnapshot } from "../types";
 import { AreaSparkline } from "../components/AreaSparkline";
 import { formatBytes, formatSpeed, formatUptime } from "../utils/format";
 
@@ -22,13 +22,18 @@ interface HardwareViewProps {
   history: SystemSnapshot[];
 }
 
+type HardwareTab = "compute" | "disk" | "thermal";
+
 export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
   const { t, locale } = useI18n();
   const latest = history[history.length - 1];
+  const [activeTab, setActiveTab] = useState<HardwareTab>("compute");
   const [diskHistory, setDiskHistory] = useState<DiskHistoryEntry[]>([]);
   const [diskPhase, setDiskPhase] = useState<"idle" | "running" | "error">("idle");
   const [diskError, setDiskError] = useState<string | null>(null);
   const [diskLive, setDiskLive] = useState<{ read_mbps: number; write_mbps: number } | null>(null);
+  const [diskProcs, setDiskProcs] = useState<DiskProcessesSnapshot | null>(null);
+  const [diskActiveOnly, setDiskActiveOnly] = useState(true);
 
   const loadDiskHistory = async () => {
     try {
@@ -58,6 +63,50 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
       unlistenPromise.then((u) => u());
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "disk") return;
+    let cancelled = false;
+    let timerId: number | undefined;
+
+    const poll = async () => {
+      try {
+        const snapshot = await invoke<DiskProcessesSnapshot>("get_disk_processes");
+        if (cancelled) return;
+        setDiskProcs(snapshot);
+        timerId = window.setTimeout(poll, snapshot.warming_up ? 650 : 1500);
+      } catch {
+        if (cancelled) return;
+        timerId = window.setTimeout(poll, 3000);
+      }
+    };
+
+    poll();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [activeTab]);
+
+  const visibleDiskProcesses = useMemo(() => {
+    const raw = diskProcs?.processes ?? [];
+    const filtered = diskActiveOnly
+      ? raw.filter((p) => p.read_bytes_per_sec > 0 || p.write_bytes_per_sec > 0)
+      : raw;
+    return filtered.slice(0, 12);
+  }, [diskProcs, diskActiveOnly]);
+
+  const maxDiskRate = useMemo(() => {
+    let m = 0;
+    for (const p of visibleDiskProcesses) {
+      const r = p.read_bytes_per_sec + p.write_bytes_per_sec;
+      if (r > m) m = r;
+    }
+    return m;
+  }, [visibleDiskProcesses]);
 
   const startDiskBench = async () => {
     setDiskError(null);
@@ -151,7 +200,52 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
         </div>
       </div>
 
-      {/* Main 2-column grid */}
+      {/* Module Tabs */}
+      <div className="flex items-center justify-between">
+        <div className="mac-segmented">
+          <button
+            type="button"
+            onClick={() => setActiveTab("compute")}
+            className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+              activeTab === "compute" ? "mac-segment-btn-active" : ""
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>{t("算力与内存")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("disk")}
+            className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+              activeTab === "disk" ? "mac-segment-btn-active" : ""
+            }`}
+          >
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>{t("磁盘与 I/O")}</span>
+            {diskPhase === "running" && (
+              <span
+                className="w-1.5 h-1.5 rounded-full animate-pulse"
+                style={{ background: "var(--mac-orange-bar)" }}
+              />
+            )}
+          </button>
+          {tp && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("thermal")}
+              className={`mac-segment-btn inline-flex items-center gap-1.5 ${
+                activeTab === "thermal" ? "mac-segment-btn-active" : ""
+              }`}
+            >
+              <Thermometer className="w-3.5 h-3.5" />
+              <span>{t("温控与供电")}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Tab 1: Compute & Memory */}
+      {activeTab === "compute" && (
       <div className="grid grid-cols-12 gap-4">
         {/* CPU Card */}
         <div className="col-span-7 mac-card p-4">
@@ -377,8 +471,61 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
           </div>
         </div>
 
-        {/* Disk Card */}
-        <div className="col-span-7 mac-card p-4">
+        {/* Top CPU Processes Card (paired with GPU Card) */}
+        <div className="col-span-7 mac-card p-4 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="p-1.5 rounded-lg"
+                style={{ background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }}
+              >
+                <Activity className="w-4 h-4" />
+              </div>
+              <h3 className="text-[13px] font-semibold text-[var(--mac-text)]">
+                {t("活跃高负载进程 (Top 6)")}
+              </h3>
+            </div>
+          </div>
+          <div className="mac-subcard divide-y divide-[var(--mac-divider)] px-3 flex-1 flex flex-col justify-center">
+            {latest.cpu.top_processes.map((proc, idx) => (
+              <div
+                key={proc.pid}
+                className="flex items-center justify-between gap-3 py-2 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-3.5 text-[10px] text-[var(--mac-text-tertiary)] tabular-nums text-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <span
+                    className="text-[var(--mac-text)] font-medium truncate"
+                    title={`${proc.name} (#${proc.pid})`}
+                  >
+                    {proc.name}
+                  </span>
+                  <span className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums shrink-0">
+                    #{proc.pid}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                  <span className="font-semibold w-14 text-right" style={{ color: "var(--mac-green)" }}>
+                    {proc.cpu_usage.toFixed(1)}%
+                  </span>
+                  <span className="text-[var(--mac-text-secondary)] w-16 text-right">
+                    {formatBytes(proc.memory_bytes)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      )}
+
+      {/* Tab 2: Disk & I/O */}
+      {activeTab === "disk" && (
+      <div className="space-y-4">
+        {/* Disk Storage & Live I/O Card */}
+        <div className="mac-card p-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5">
               <div
@@ -403,20 +550,23 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
               { data: diskReadSeries, color: "var(--mac-green-bar)", fillOpacity: 0.22 },
               { data: diskWriteSeries, color: "var(--mac-orange-bar)", fillOpacity: 0.22 },
             ]}
-            height={58}
+            height={68}
           />
 
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
             {latest.disk.volumes.map((vol) => (
-              <div key={vol.mount_point} className="mac-subcard p-2.5">
+              <div
+                key={vol.mount_point}
+                className={`mac-subcard p-2.5 ${latest.disk.volumes.length === 1 ? "md:col-span-2" : ""}`}
+              >
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-[var(--mac-text)]">{vol.name}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--mac-hover)] text-[var(--mac-text-secondary)]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-[var(--mac-text)] truncate">{vol.name}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--mac-hover)] text-[var(--mac-text-secondary)] shrink-0">
                       {vol.mount_point}
                     </span>
                   </div>
-                  <span className="tabular-nums text-[var(--mac-text-secondary)]">
+                  <span className="tabular-nums text-[var(--mac-text-secondary)] shrink-0 ml-2">
                     {t("可用")} <strong className="text-[var(--mac-text)]">{formatBytes(vol.available_bytes)}</strong> / {formatBytes(vol.total_bytes)}
                   </span>
                 </div>
@@ -437,59 +587,211 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
               </div>
             ))}
           </div>
+        </div>
 
-          {/* Disk benchmark */}
-          <div className="mt-3 pt-3 border-t border-[var(--mac-divider)]">
-            <div className="flex items-center justify-between gap-2 mb-2">
+        {/* Disk Processes (7 cols) + Disk Benchmark (5 cols) */}
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-7 mac-card p-4 flex flex-col">
+            <div className="flex items-center justify-between gap-2 mb-3">
               <div className="flex items-center gap-2">
-                <Gauge className="w-3.5 h-3.5" style={{ color: "var(--mac-orange)" }} />
-                <span className="text-xs font-semibold text-[var(--mac-text)]">{t("磁盘测速")}</span>
-                <span className="text-[10px] text-[var(--mac-text-tertiary)] truncate">
-                  {t("顺序读写基准测试（临时文件，自动清理）")}
-                </span>
+                <Activity className="w-4 h-4" style={{ color: "var(--mac-green)" }} />
+                <h3 className="text-[13px] font-semibold text-[var(--mac-text)]">
+                  {t("活跃磁盘读写进程")}
+                </h3>
+                {diskProcs && !diskProcs.warming_up && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded-md font-medium tabular-nums"
+                    style={{ background: "var(--mac-accent-soft)", color: "var(--mac-accent)" }}
+                  >
+                    {diskProcs.active_count} {t("个活跃进程")}
+                  </span>
+                )}
+              </div>
+              <div className="mac-segmented">
+                <button
+                  type="button"
+                  onClick={() => setDiskActiveOnly(true)}
+                  className={`mac-segment-btn !py-1 !px-2.5 !text-[11px] ${
+                    diskActiveOnly ? "mac-segment-btn-active" : ""
+                  }`}
+                >
+                  {t("仅看活跃")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiskActiveOnly(false)}
+                  className={`mac-segment-btn !py-1 !px-2.5 !text-[11px] ${
+                    !diskActiveOnly ? "mac-segment-btn-active" : ""
+                  }`}
+                >
+                  {t("全部进程")}
+                </button>
+              </div>
+            </div>
+
+            {visibleDiskProcesses.length === 0 ? (
+              <div className="mac-subcard flex-1 flex flex-col items-center justify-center py-8 px-4 text-center">
+                <p className="text-xs text-[var(--mac-text-tertiary)]">
+                  {!diskProcs || diskProcs.warming_up
+                    ? t("正在采样实时速率…")
+                    : t("当前暂无活跃磁盘读写进程")}
+                </p>
+                {diskActiveOnly && diskProcs && !diskProcs.warming_up && diskProcs.total_count > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDiskActiveOnly(false)}
+                    className="mt-2.5 mac-btn-secondary !text-[11px] !py-1 !px-2.5"
+                  >
+                    {t("查看全部累计进程")} ({diskProcs.total_count})
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="mac-subcard divide-y divide-[var(--mac-divider)] px-3 overflow-y-auto max-h-[340px]">
+                {visibleDiskProcesses.map((proc, idx) => {
+                  const readPct = maxDiskRate > 0 ? (proc.read_bytes_per_sec / maxDiskRate) * 100 : 0;
+                  const writePct = maxDiskRate > 0 ? (proc.write_bytes_per_sec / maxDiskRate) * 100 : 0;
+                  return (
+                    <div
+                      key={proc.pid}
+                      className="flex items-center justify-between gap-3 py-2 text-[11px]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span className="w-4 text-[10px] font-medium text-[var(--mac-text-tertiary)] tabular-nums shrink-0 text-center">
+                          {idx + 1}
+                        </span>
+                        <span
+                          className="font-medium text-[var(--mac-text)] truncate"
+                          title={`${proc.name} (#${proc.pid})`}
+                        >
+                          {proc.name}
+                        </span>
+                        <span className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums shrink-0">
+                          #{proc.pid}
+                        </span>
+                      </div>
+
+                      <div
+                        className="hidden sm:flex h-1.5 w-20 rounded-full overflow-hidden shrink-0"
+                        style={{ background: "var(--mac-track)" }}
+                      >
+                        {proc.read_bytes_per_sec > 0 && (
+                          <div
+                            className="h-full transition-all duration-300"
+                            style={{
+                              width: `${Math.max(6, Math.min(100, readPct))}%`,
+                              background: "var(--mac-green-bar)",
+                            }}
+                          />
+                        )}
+                        {proc.write_bytes_per_sec > 0 && (
+                          <div
+                            className="h-full transition-all duration-300"
+                            style={{
+                              width: `${Math.max(6, Math.min(100 - Math.min(94, readPct), writePct))}%`,
+                              background: "var(--mac-orange-bar)",
+                            }}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 shrink-0 tabular-nums font-medium">
+                        <span
+                          className="w-[68px] text-right whitespace-nowrap"
+                          style={{
+                            color:
+                              proc.read_bytes_per_sec > 0
+                                ? "var(--mac-green)"
+                                : "var(--mac-text-tertiary)",
+                          }}
+                        >
+                          {proc.read_bytes_per_sec > 0
+                            ? `${t("读")} ${formatSpeed(proc.read_bytes_per_sec)}`
+                            : "—"}
+                        </span>
+                        <span
+                          className="w-[68px] text-right whitespace-nowrap"
+                          style={{
+                            color:
+                              proc.write_bytes_per_sec > 0
+                                ? "var(--mac-orange)"
+                                : "var(--mac-text-tertiary)",
+                          }}
+                        >
+                          {proc.write_bytes_per_sec > 0
+                            ? `${t("写")} ${formatSpeed(proc.write_bytes_per_sec)}`
+                            : "—"}
+                        </span>
+                        <span className="hidden xl:inline-block w-[68px] text-right text-[10px] font-normal text-[var(--mac-text-tertiary)] whitespace-nowrap">
+                          {formatBytes(proc.total_read_bytes + proc.total_write_bytes)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Disk Benchmark Card */}
+          <div className="col-span-5 mac-card p-4 flex flex-col">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Gauge className="w-4 h-4 shrink-0" style={{ color: "var(--mac-orange)" }} />
+                <div className="min-w-0">
+                  <h3 className="text-[13px] font-semibold text-[var(--mac-text)]">{t("磁盘测速")}</h3>
+                  <p className="text-[10px] text-[var(--mac-text-tertiary)] truncate">
+                    {t("顺序读写基准测试（临时文件，自动清理）")}
+                  </p>
+                </div>
               </div>
               <button
                 onClick={startDiskBench}
                 disabled={diskPhase === "running"}
-                className="mac-btn-secondary shrink-0"
+                className="mac-btn-primary !py-1.5 !px-3 !text-[11px] shrink-0"
               >
                 {diskPhase === "running" ? t("磁盘测速中...") : t("开始磁盘测速")}
               </button>
             </div>
 
             {diskPhase === "error" && diskError && (
-              <div className="mb-2 mac-banner mac-banner-error py-1.5 text-[11px]">
+              <div className="mb-2.5 mac-banner mac-banner-error py-1.5 text-[11px]">
                 {diskError}
               </div>
             )}
 
             {diskPhase === "running" && diskLive && (
-              <div className="mb-2 flex items-center gap-4 text-xs tabular-nums">
-                <span style={{ color: "var(--mac-green)" }}>
+              <div className="mb-2.5 mac-subcard px-3 py-2 flex items-center justify-between text-xs tabular-nums">
+                <span className="font-semibold" style={{ color: "var(--mac-green)" }}>
                   {t("顺序读")} {diskLive.read_mbps.toFixed(0)} MB/s
                 </span>
-                <span style={{ color: "var(--mac-orange)" }}>
+                <span className="font-semibold" style={{ color: "var(--mac-orange)" }}>
                   {t("顺序写")} {diskLive.write_mbps.toFixed(0)} MB/s
                 </span>
               </div>
             )}
 
             {diskHistory.length === 0 ? (
-              <div className="text-[11px] text-[var(--mac-text-tertiary)] py-1">
+              <div className="mac-subcard flex-1 flex items-center justify-center py-8 text-xs text-[var(--mac-text-tertiary)]">
                 {t("暂无磁盘测速记录")}
               </div>
             ) : (
-              <div className="grid grid-cols-5 gap-2">
+              <div className="space-y-2 overflow-y-auto max-h-[340px] pr-0.5">
                 {diskHistory.map((item) => (
-                  <div key={item.timestamp_ms} className="mac-subcard px-2 py-1.5 text-[10px] tabular-nums">
-                    <div className="text-[var(--mac-text-tertiary)] mb-0.5">
+                  <div
+                    key={item.timestamp_ms}
+                    className="mac-subcard px-3 py-2 flex items-center justify-between gap-2 text-xs tabular-nums"
+                  >
+                    <span className="text-[11px] text-[var(--mac-text-tertiary)]">
                       {new Date(item.timestamp_ms).toLocaleTimeString(locale)}
-                    </div>
-                    <div className="font-semibold" style={{ color: "var(--mac-green)" }}>
-                      ↓ {formatBytes(item.read_bytes_per_sec)}/s
-                    </div>
-                    <div className="font-semibold" style={{ color: "var(--mac-orange)" }}>
-                      ↑ {formatBytes(item.write_bytes_per_sec)}/s
+                    </span>
+                    <div className="flex items-center gap-3 font-semibold">
+                      <span style={{ color: "var(--mac-green)" }}>
+                        ↓ {formatBytes(item.read_bytes_per_sec)}/s
+                      </span>
+                      <span style={{ color: "var(--mac-orange)" }}>
+                        ↑ {formatBytes(item.write_bytes_per_sec)}/s
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -498,9 +800,10 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Thermal, Fans, Power & Battery Health */}
-      {tp && (
+      {/* Tab 3: Thermal, Fans, Power & Battery Health */}
+      {activeTab === "thermal" && tp && (
         <div className="grid grid-cols-12 gap-4">
           {/* SoC Temperature, Fans & Live Watts */}
           <div className={`${tp.has_battery ? "col-span-7" : "col-span-12"} mac-card p-4`}>
@@ -655,39 +958,6 @@ export const HardwareView: React.FC<HardwareViewProps> = ({ history }) => {
           )}
         </div>
       )}
-
-      {/* Top Processes */}
-      <div className="mac-card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4" style={{ color: "var(--mac-accent)" }} />
-            <h3 className="text-[13px] font-semibold text-[var(--mac-text)]">{t("活跃高负载进程 (Top 6)")}</h3>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {latest.cpu.top_processes.map((proc) => (
-            <div
-              key={proc.pid}
-              className="mac-subcard flex items-center justify-between px-3 py-2 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[10px] text-[var(--mac-text-tertiary)] tabular-nums w-12">
-                  #{proc.pid}
-                </span>
-                <span className="text-[var(--mac-text)] font-medium truncate">{proc.name}</span>
-              </div>
-              <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                <span className="font-semibold w-14 text-right" style={{ color: "var(--mac-green)" }}>
-                  {proc.cpu_usage.toFixed(1)}%
-                </span>
-                <span className="text-[var(--mac-text-secondary)] w-16 text-right">
-                  {formatBytes(proc.memory_bytes)}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };

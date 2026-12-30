@@ -5,9 +5,17 @@ use core_foundation::string::CFString;
 use core_foundation_sys::base::{kCFAllocatorDefault, CFAllocatorRef};
 use core_foundation_sys::dictionary::CFMutableDictionaryRef;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::path::Path;
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
+
+const MAX_RETURNED_DISK_PROCESSES: usize = 20;
+const BASELINE_STALE_SECS: f64 = 15.0;
+const MIN_DT_SECS: f64 = 0.05;
+const CACHE_TTL_SECS: f64 = 0.35;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DiskVolume {
@@ -27,6 +35,33 @@ pub struct DiskMetrics {
     pub write_bytes_per_sec: f64,
     pub total_read_bytes: u64,
     pub total_write_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DiskProcessItem {
+    pub pid: u32,
+    pub name: String,
+    pub read_bytes_per_sec: f64,
+    pub write_bytes_per_sec: f64,
+    pub total_read_bytes: u64,
+    pub total_write_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DiskProcessesSnapshot {
+    pub timestamp_ms: u64,
+    pub warming_up: bool,
+    pub active_count: usize,
+    pub total_count: usize,
+    pub processes: Vec<DiskProcessItem>,
+}
+
+#[derive(Debug, Clone)]
+struct RawDiskProcess {
+    pid: u32,
+    name: String,
+    total_read_bytes: u64,
+    total_write_bytes: u64,
 }
 
 type IoObjectT = u32;
@@ -275,5 +310,221 @@ impl DiskCollector {
             total_read_bytes: cur_read,
             total_write_bytes: cur_write,
         }
+    }
+}
+
+struct DiskProcessState {
+    sys: System,
+    last_ts: Option<Instant>,
+    last_counters: HashMap<u32, (u64, u64)>,
+    last_snapshot: Option<DiskProcessesSnapshot>,
+}
+
+pub struct DiskProcessMonitor {
+    state: Mutex<DiskProcessState>,
+}
+
+impl DiskProcessMonitor {
+    pub fn new() -> Self {
+        Self {
+            state: Mutex::new(DiskProcessState {
+                sys: System::new_with_specifics(RefreshKind::nothing()),
+                last_ts: None,
+                last_counters: HashMap::new(),
+                last_snapshot: None,
+            }),
+        }
+    }
+
+    pub fn sample(&self) -> Result<DiskProcessesSnapshot, String> {
+        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+        if let (Some(last_ts), Some(cached)) = (guard.last_ts, guard.last_snapshot.as_ref()) {
+            if !cached.warming_up && last_ts.elapsed().as_secs_f64() < CACHE_TTL_SECS {
+                return Ok(cached.clone());
+            }
+        }
+
+        guard.sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_disk_usage(),
+        );
+        let now = Instant::now();
+        let timestamp_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+
+        let raw_procs: Vec<RawDiskProcess> = guard
+            .sys
+            .processes()
+            .values()
+            .map(|p| {
+                let du = p.disk_usage();
+                RawDiskProcess {
+                    pid: p.pid().as_u32(),
+                    name: p.name().to_string_lossy().into_owned(),
+                    total_read_bytes: du.total_read_bytes,
+                    total_write_bytes: du.total_written_bytes,
+                }
+            })
+            .collect();
+
+        let state = &mut *guard;
+        let snap = Self::compute_snapshot(
+            &mut state.last_ts,
+            &mut state.last_counters,
+            raw_procs,
+            now,
+            timestamp_ms,
+        );
+        state.last_snapshot = Some(snap.clone());
+        Ok(snap)
+    }
+
+    fn compute_snapshot(
+        last_ts: &mut Option<Instant>,
+        last_counters: &mut HashMap<u32, (u64, u64)>,
+        raw_procs: Vec<RawDiskProcess>,
+        now: Instant,
+        timestamp_ms: u64,
+    ) -> DiskProcessesSnapshot {
+        let dt = last_ts.map(|prev| now.duration_since(prev).as_secs_f64());
+        let has_valid_baseline = dt.is_some_and(|d| d >= MIN_DT_SECS && d <= BASELINE_STALE_SECS);
+
+        let mut next_counters = HashMap::with_capacity(raw_procs.len());
+        let mut items: Vec<DiskProcessItem> = Vec::with_capacity(raw_procs.len());
+        let mut active_count = 0usize;
+
+        for proc in raw_procs {
+            next_counters.insert(proc.pid, (proc.total_read_bytes, proc.total_write_bytes));
+
+            let (read_bps, write_bps) = if has_valid_baseline {
+                let elapsed = dt.unwrap().max(MIN_DT_SECS);
+                if let Some(&(prev_r, prev_w)) = last_counters.get(&proc.pid) {
+                    let dr = if proc.total_read_bytes >= prev_r {
+                        proc.total_read_bytes - prev_r
+                    } else {
+                        0
+                    };
+                    let dw = if proc.total_write_bytes >= prev_w {
+                        proc.total_write_bytes - prev_w
+                    } else {
+                        0
+                    };
+                    (dr as f64 / elapsed, dw as f64 / elapsed)
+                } else {
+                    (0.0, 0.0)
+                }
+            } else {
+                (0.0, 0.0)
+            };
+
+            if read_bps > 0.0 || write_bps > 0.0 {
+                active_count += 1;
+            }
+            if read_bps > 0.0
+                || write_bps > 0.0
+                || proc.total_read_bytes > 0
+                || proc.total_write_bytes > 0
+            {
+                items.push(DiskProcessItem {
+                    pid: proc.pid,
+                    name: proc.name,
+                    read_bytes_per_sec: read_bps,
+                    write_bytes_per_sec: write_bps,
+                    total_read_bytes: proc.total_read_bytes,
+                    total_write_bytes: proc.total_write_bytes,
+                });
+            }
+        }
+
+        *last_ts = Some(now);
+        *last_counters = next_counters;
+
+        let total_count = items.len();
+        items.sort_unstable_by(|a, b| {
+            let rate_a = a.read_bytes_per_sec + a.write_bytes_per_sec;
+            let rate_b = b.read_bytes_per_sec + b.write_bytes_per_sec;
+            rate_b
+                .total_cmp(&rate_a)
+                .then_with(|| {
+                    (b.total_read_bytes + b.total_write_bytes)
+                        .cmp(&(a.total_read_bytes + a.total_write_bytes))
+                })
+                .then_with(|| a.pid.cmp(&b.pid))
+        });
+        items.truncate(MAX_RETURNED_DISK_PROCESSES);
+
+        DiskProcessesSnapshot {
+            timestamp_ms,
+            warming_up: !has_valid_baseline,
+            active_count,
+            total_count,
+            processes: items,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn computes_disk_process_deltas_and_ranks_top_consumers() {
+        let mut last_ts = None;
+        let mut last_counters = HashMap::new();
+        let t0 = Instant::now();
+
+        let snap1 = DiskProcessMonitor::compute_snapshot(
+            &mut last_ts,
+            &mut last_counters,
+            vec![
+                RawDiskProcess {
+                    pid: 10,
+                    name: "writer".into(),
+                    total_read_bytes: 100,
+                    total_write_bytes: 500,
+                },
+                RawDiskProcess {
+                    pid: 20,
+                    name: "reader".into(),
+                    total_read_bytes: 1000,
+                    total_write_bytes: 0,
+                },
+            ],
+            t0,
+            1000,
+        );
+        assert!(snap1.warming_up);
+        assert_eq!(snap1.active_count, 0);
+
+        let snap2 = DiskProcessMonitor::compute_snapshot(
+            &mut last_ts,
+            &mut last_counters,
+            vec![
+                RawDiskProcess {
+                    pid: 10,
+                    name: "writer".into(),
+                    total_read_bytes: 100,
+                    total_write_bytes: 4500,
+                },
+                RawDiskProcess {
+                    pid: 20,
+                    name: "reader".into(),
+                    total_read_bytes: 3000,
+                    total_write_bytes: 0,
+                },
+            ],
+            t0 + Duration::from_secs(2),
+            3000,
+        );
+        assert!(!snap2.warming_up);
+        assert_eq!(snap2.active_count, 2);
+        assert_eq!(snap2.processes[0].pid, 10);
+        assert!((snap2.processes[0].write_bytes_per_sec - 2000.0).abs() < 1e-6);
+        assert_eq!(snap2.processes[1].pid, 20);
+        assert!((snap2.processes[1].read_bytes_per_sec - 1000.0).abs() < 1e-6);
     }
 }

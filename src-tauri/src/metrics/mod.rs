@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpu::{CpuCollector, CpuMetrics};
-use disk::{DiskCollector, DiskMetrics};
+use disk::{DiskCollector, DiskMetrics, DiskProcessMonitor, DiskProcessesSnapshot};
 use gpu::{collect_gpu, GpuMetrics};
 use memory::{collect_memory, MemoryMetrics};
-use network::{NetworkCollector, NetworkMetrics};
+use network::{NetworkCollector, NetworkMetrics, NetworkProcessMonitor, NetworkProcessesSnapshot};
 use thermal_power::{ThermalPowerCollector, ThermalPowerMetrics};
 
 #[derive(Debug, Clone, Serialize)]
@@ -122,6 +122,8 @@ pub struct MetricsState {
     pub history: Mutex<VecDeque<SystemSnapshot>>,
     pub tray_config: Mutex<TrayDisplayConfig>,
     pub disk_history: Mutex<VecDeque<DiskHistoryEntry>>,
+    pub network_processes: Arc<NetworkProcessMonitor>,
+    pub disk_processes: Arc<DiskProcessMonitor>,
 }
 
 impl MetricsState {
@@ -130,6 +132,8 @@ impl MetricsState {
             history: Mutex::new(VecDeque::with_capacity(64)),
             tray_config: Mutex::new(load_persisted_config()),
             disk_history: Mutex::new(load_disk_history(&disk_history_file_path(), DISK_HISTORY_LIMIT)),
+            network_processes: Arc::new(NetworkProcessMonitor::new()),
+            disk_processes: Arc::new(DiskProcessMonitor::new()),
         })
     }
 
@@ -265,6 +269,26 @@ pub fn format_tray_title(snap: &SystemSnapshot, cfg: &TrayDisplayConfig) -> Stri
 #[tauri::command]
 pub fn get_metrics_history(state: tauri::State<'_, Arc<MetricsState>>) -> Vec<SystemSnapshot> {
     state.get_history()
+}
+
+#[tauri::command]
+pub async fn get_network_processes(
+    state: tauri::State<'_, Arc<MetricsState>>,
+) -> Result<NetworkProcessesSnapshot, String> {
+    let monitor = Arc::clone(&state.network_processes);
+    tokio::task::spawn_blocking(move || monitor.sample())
+        .await
+        .map_err(|e| format!("Network process sampling task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_disk_processes(
+    state: tauri::State<'_, Arc<MetricsState>>,
+) -> Result<DiskProcessesSnapshot, String> {
+    let monitor = Arc::clone(&state.disk_processes);
+    tokio::task::spawn_blocking(move || monitor.sample())
+        .await
+        .map_err(|e| format!("Disk process sampling task failed: {e}"))?
 }
 
 #[tauri::command]

@@ -27,7 +27,16 @@ import {
   Wifi,
 } from "lucide-react";
 import { useI18n } from "../i18n";
-import { AirPodsSnapshot, BrewService, DisplaySnapshot, DockerEngineStatus, SystemSnapshot, TrayDevStatus } from "../types";
+import {
+  AirPodsSnapshot,
+  BrewService,
+  DiskProcessesSnapshot,
+  DisplaySnapshot,
+  DockerEngineStatus,
+  NetworkProcessesSnapshot,
+  SystemSnapshot,
+  TrayDevStatus,
+} from "../types";
 import {
   formatBytes,
   formatCountdownFromEpoch,
@@ -73,6 +82,8 @@ export const PopoverView: React.FC = () => {
   });
   const [airpods, setAirpods] = useState<AirPodsSnapshot | null>(null);
   const [displaySnap, setDisplaySnap] = useState<DisplaySnapshot | null>(null);
+  const [netProcs, setNetProcs] = useState<NetworkProcessesSnapshot | null>(null);
+  const [diskProcs, setDiskProcs] = useState<DiskProcessesSnapshot | null>(null);
   const [refreshingDev, setRefreshingDev] = useState(false);
   const [brewExpanded, setBrewExpanded] = useState(false);
   const [togglingDocker, setTogglingDocker] = useState(false);
@@ -99,7 +110,16 @@ export const PopoverView: React.FC = () => {
       cancelAnimationFrame(rafId);
       observer.disconnect();
     };
-  }, [brewExpanded, devStatus.services?.length, snap !== null, airpods?.connected, displaySnap?.connected, displaySnap?.externals.length]);
+  }, [
+    brewExpanded,
+    devStatus.services?.length,
+    snap !== null,
+    airpods?.connected,
+    displaySnap?.connected,
+    displaySnap?.externals.length,
+    netProcs?.active_count,
+    diskProcs?.active_count,
+  ]);
 
   const [visible, setVisible] = useState(true);
 
@@ -203,6 +223,43 @@ export const PopoverView: React.FC = () => {
     };
   }, [visible]);
 
+  // Poll per-process network & disk I/O only while popover is visible
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    let timerId: number | undefined;
+
+    const poll = async () => {
+      const [netRes, diskRes] = await Promise.allSettled([
+        invoke<NetworkProcessesSnapshot>("get_network_processes"),
+        invoke<DiskProcessesSnapshot>("get_disk_processes"),
+      ]);
+      if (cancelled) return;
+
+      let warmingUp = false;
+      if (netRes.status === "fulfilled") {
+        setNetProcs(netRes.value);
+        if (netRes.value.warming_up) warmingUp = true;
+      }
+      if (diskRes.status === "fulfilled") {
+        setDiskProcs(diskRes.value);
+        if (diskRes.value.warming_up) warmingUp = true;
+      }
+
+      const bothFailed = netRes.status === "rejected" && diskRes.status === "rejected";
+      timerId = window.setTimeout(poll, bothFailed ? 3000 : warmingUp ? 650 : 1500);
+    };
+
+    poll();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [visible]);
+
   const openMain = useCallback((tab?: string) => {
     invoke("open_main_window", { tab: tab ?? null }).catch(() => {});
   }, []);
@@ -272,6 +329,12 @@ export const PopoverView: React.FC = () => {
     : `${Math.round(maxFan)} RPM`;
 
   const rootVol = snap?.disk.volumes.find((v) => v.mount_point === "/");
+  const topNetProcesses = (netProcs?.processes ?? [])
+    .filter((p) => p.rx_bytes_per_sec > 0 || p.tx_bytes_per_sec > 0)
+    .slice(0, 3);
+  const topDiskProcesses = (diskProcs?.processes ?? [])
+    .filter((p) => p.read_bytes_per_sec > 0 || p.write_bytes_per_sec > 0)
+    .slice(0, 3);
 
   // Derived AI quota rows (5h + weekly, with reset countdowns)
   const agy = devStatus.quotas?.agy;
@@ -543,69 +606,129 @@ export const PopoverView: React.FC = () => {
             role="button"
             tabIndex={0}
             onKeyDown={(e) => e.key === "Enter" && openMain("network")}
-            className="flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-[var(--mac-hover)] transition cursor-pointer"
+            className="px-2.5 py-2 hover:bg-[var(--mac-hover)] transition cursor-pointer"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-6 h-6 rounded-full bg-[var(--mac-accent-soft)] text-[var(--mac-accent)] flex items-center justify-center shrink-0">
-                <Wifi className="w-3.5 h-3.5" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[12px] font-medium">{t("网络")}</span>
-                  {snap?.network.interface_name && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--mac-track)] text-[var(--mac-text-secondary)] font-mono">
-                      {snap.network.interface_name}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-full bg-[var(--mac-accent-soft)] text-[var(--mac-accent)] flex items-center justify-center shrink-0">
+                  <Wifi className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[12px] font-medium">{t("网络")}</span>
+                    {snap?.network.interface_name && (
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--mac-track)] text-[var(--mac-text-secondary)] font-mono">
+                        {snap.network.interface_name}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2.5 mt-0.5 text-[11px] tabular-nums">
+                    <span className="text-[var(--mac-accent)] font-medium">
+                      ↓ {snap ? formatSpeed(snap.network.rx_bytes_per_sec) : "0 B/s"}
                     </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2.5 mt-0.5 text-[11px] tabular-nums">
-                  <span className="text-[var(--mac-accent)] font-medium">
-                    ↓ {snap ? formatSpeed(snap.network.rx_bytes_per_sec) : "0 B/s"}
-                  </span>
-                  <span className="text-[var(--mac-green)] font-medium">
-                    ↑ {snap ? formatSpeed(snap.network.tx_bytes_per_sec) : "0 B/s"}
-                  </span>
+                    <span className="text-[var(--mac-green)] font-medium">
+                      ↑ {snap ? formatSpeed(snap.network.tx_bytes_per_sec) : "0 B/s"}
+                    </span>
+                  </div>
                 </div>
               </div>
+
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openMain("network");
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium bg-[var(--mac-btn-bg)] hover:bg-[var(--mac-btn-hover)] text-[var(--mac-text)] shadow-[var(--mac-btn-shadow)] transition cursor-pointer shrink-0"
+              >
+                <Gauge className="w-3 h-3 text-[var(--mac-accent)]" />
+                <span>{t("测速")}</span>
+              </button>
             </div>
 
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                openMain("network");
-              }}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium bg-[var(--mac-btn-bg)] hover:bg-[var(--mac-btn-hover)] text-[var(--mac-text)] shadow-[var(--mac-btn-shadow)] transition cursor-pointer shrink-0"
-            >
-              <Gauge className="w-3 h-3 text-[var(--mac-accent)]" />
-              <span>{t("测速")}</span>
-            </button>
+            {topNetProcesses.length > 0 && (
+              <div className="mt-2 pt-1.5 pl-8 pr-0.5 border-t border-[var(--mac-divider)] space-y-1">
+                {topNetProcesses.map((proc) => (
+                  <div
+                    key={proc.pid}
+                    className="flex items-center justify-between gap-2 text-[10.5px] leading-tight"
+                    title={`${proc.name} (#${proc.pid})`}
+                  >
+                    <span className="text-[var(--mac-text-secondary)] truncate min-w-0">
+                      {proc.name}
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                      {proc.rx_bytes_per_sec > 0 && (
+                        <span className="text-[var(--mac-accent)]">
+                          ↓ {formatSpeed(proc.rx_bytes_per_sec)}
+                        </span>
+                      )}
+                      {proc.tx_bytes_per_sec > 0 && (
+                        <span className="text-[var(--mac-green)]">
+                          ↑ {formatSpeed(proc.tx_bytes_per_sec)}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Disk Row */}
           <button
             onClick={() => openMain("hardware")}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-[var(--mac-hover)] transition text-left cursor-pointer"
+            className="w-full px-2.5 py-2 hover:bg-[var(--mac-hover)] transition text-left cursor-pointer"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-6 h-6 rounded-full bg-[var(--mac-track)] text-[var(--mac-text-secondary)] flex items-center justify-center shrink-0">
-                <HardDrive className="w-3.5 h-3.5" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[12px] font-medium flex items-center gap-1.5">
-                  <span>{t("磁盘")}</span>
-                  <span className="text-[11px] text-[var(--mac-text-secondary)] font-normal tabular-nums">
-                    {rootVol ? `${formatBytes(rootVol.available_bytes)} ${t("可用")}` : "—"}
-                  </span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-full bg-[var(--mac-track)] text-[var(--mac-text-secondary)] flex items-center justify-center shrink-0">
+                  <HardDrive className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[12px] font-medium flex items-center gap-1.5">
+                    <span>{t("磁盘")}</span>
+                    <span className="text-[11px] text-[var(--mac-text-secondary)] font-normal tabular-nums">
+                      {rootVol ? `${formatBytes(rootVol.available_bytes)} ${t("可用")}` : "—"}
+                    </span>
+                  </div>
                 </div>
               </div>
+              <div className="text-[10.5px] text-[var(--mac-text-secondary)] tabular-nums shrink-0">
+                {snap
+                  ? `${t("读")} ${formatSpeed(snap.disk.read_bytes_per_sec)} · ${t("写")} ${formatSpeed(
+                      snap.disk.write_bytes_per_sec
+                    )}`
+                  : "—"}
+              </div>
             </div>
-            <div className="text-[10.5px] text-[var(--mac-text-secondary)] tabular-nums shrink-0">
-              {snap
-                ? `${t("读")} ${formatSpeed(snap.disk.read_bytes_per_sec)} · ${t("写")} ${formatSpeed(
-                    snap.disk.write_bytes_per_sec
-                  )}`
-                : "—"}
-            </div>
+
+            {topDiskProcesses.length > 0 && (
+              <div className="mt-2 pt-1.5 pl-8 pr-0.5 border-t border-[var(--mac-divider)] space-y-1">
+                {topDiskProcesses.map((proc) => (
+                  <div
+                    key={proc.pid}
+                    className="flex items-center justify-between gap-2 text-[10.5px] leading-tight"
+                    title={`${proc.name} (#${proc.pid})`}
+                  >
+                    <span className="text-[var(--mac-text-secondary)] truncate min-w-0">
+                      {proc.name}
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                      {proc.read_bytes_per_sec > 0 && (
+                        <span style={{ color: "var(--mac-teal)" }}>
+                          {t("读")} {formatSpeed(proc.read_bytes_per_sec)}
+                        </span>
+                      )}
+                      {proc.write_bytes_per_sec > 0 && (
+                        <span style={{ color: "var(--mac-orange)" }}>
+                          {t("写")} {formatSpeed(proc.write_bytes_per_sec)}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </button>
 
           {/* External Display Row (shown only when connected) */}
