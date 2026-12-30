@@ -17,7 +17,7 @@ pub const POPOVER_LABEL: &str = "popover";
 pub const POPOVER_WIDTH: f64 = 348.0;
 pub const POPOVER_DEFAULT_HEIGHT: f64 = 524.0;
 const POPOVER_MIN_HEIGHT: f64 = 360.0;
-const POPOVER_MAX_HEIGHT: f64 = 660.0;
+const POPOVER_MAX_HEIGHT: f64 = 860.0;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TrayDevStatus {
@@ -435,10 +435,25 @@ pub async fn tray_toggle_docker_engine(
     Ok(engine)
 }
 
+fn max_popover_height(app: &AppHandle, popover: &WebviewWindow) -> f64 {
+    let monitor = popover
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let Some(mon) = monitor {
+        let scale = mon.scale_factor().max(1.0);
+        let logical_h = mon.size().height as f64 / scale;
+        return (logical_h - 96.0).clamp(POPOVER_MIN_HEIGHT, POPOVER_MAX_HEIGHT);
+    }
+    POPOVER_MAX_HEIGHT
+}
+
 #[tauri::command]
 pub fn resize_popover(app: AppHandle, height: f64) {
     if let Some(popover) = app.get_webview_window(POPOVER_LABEL) {
-        let clamped = height.clamp(POPOVER_MIN_HEIGHT, POPOVER_MAX_HEIGHT).ceil();
+        let max_h = max_popover_height(&app, &popover);
+        let clamped = height.clamp(POPOVER_MIN_HEIGHT, max_h).ceil();
         let _ = popover.set_size(LogicalSize::new(POPOVER_WIDTH, clamped));
     }
 }

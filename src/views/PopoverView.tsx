@@ -72,7 +72,9 @@ function quotaColor(pct: number | null): string {
 
 export const PopoverView: React.FC = () => {
   const { t, locale } = useI18n();
-  const containerRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
 
   const [snap, setSnap] = useState<SystemSnapshot | null>(null);
   const [devStatus, setDevStatus] = useState<TrayDevStatus>({
@@ -88,16 +90,24 @@ export const PopoverView: React.FC = () => {
   const [brewExpanded, setBrewExpanded] = useState(false);
   const [togglingDocker, setTogglingDocker] = useState(false);
   const [togglingBrew, setTogglingBrew] = useState<Record<string, boolean>>({});
+  const [visible, setVisible] = useState(true);
 
-  // Auto-fit native popover window height to content
+  // Auto-fit native popover window height to full content (scrolls gracefully if capped by screen height)
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    const headerEl = headerRef.current;
+    const contentEl = contentRef.current;
+    const footerEl = footerRef.current;
+    if (!headerEl || !contentEl || !footerEl) return;
     let rafId = 0;
     const syncHeight = () => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
-        const h = Math.ceil(el.getBoundingClientRect().height);
+        const h = Math.ceil(
+          headerEl.getBoundingClientRect().height +
+            contentEl.getBoundingClientRect().height +
+            footerEl.getBoundingClientRect().height +
+            2
+        );
         if (h > 100) {
           invoke("resize_popover", { height: h }).catch(() => {});
         }
@@ -105,12 +115,15 @@ export const PopoverView: React.FC = () => {
     };
     syncHeight();
     const observer = new ResizeObserver(syncHeight);
-    observer.observe(el);
+    observer.observe(headerEl);
+    observer.observe(contentEl);
+    observer.observe(footerEl);
     return () => {
       cancelAnimationFrame(rafId);
       observer.disconnect();
     };
   }, [
+    visible,
     brewExpanded,
     devStatus.services?.length,
     snap !== null,
@@ -120,8 +133,6 @@ export const PopoverView: React.FC = () => {
     netProcs?.active_count,
     diskProcs?.active_count,
   ]);
-
-  const [visible, setVisible] = useState(true);
 
   // Track popover visibility so hidden WebView does zero work in the background
   useEffect(() => {
@@ -411,45 +422,47 @@ export const PopoverView: React.FC = () => {
 
   return (
     <div
-      ref={containerRef}
-      className="w-screen select-none rounded-[14px] border border-[var(--mac-popover-border)] text-[var(--mac-text)] overflow-hidden"
+      className="h-screen w-screen flex flex-col select-none rounded-[14px] border border-[var(--mac-popover-border)] text-[var(--mac-text)] overflow-hidden"
       style={{ background: "var(--mac-popover-tint)" }}
     >
-      <div className="p-3 space-y-2.5">
-        {/* Header */}
-        <header className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-[7px] bg-[var(--mac-accent-soft)] text-[var(--mac-accent)] flex items-center justify-center shrink-0">
-              <Activity className="w-3.5 h-3.5 stroke-[2.2]" />
+      {/* Header */}
+      <header ref={headerRef} className="shrink-0 flex items-center justify-between px-3.5 pt-3 pb-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-[7px] bg-[var(--mac-accent-soft)] text-[var(--mac-accent)] flex items-center justify-center shrink-0">
+            <Activity className="w-3.5 h-3.5 stroke-[2.2]" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold tracking-tight leading-none truncate">
+              MyMacPulse
             </div>
-            <div className="min-w-0">
-              <div className="text-[13px] font-semibold tracking-tight leading-none truncate">
-                MyMacPulse
-              </div>
-              <div className="text-[10.5px] text-[var(--mac-text-secondary)] leading-tight mt-0.5 truncate">
-                {snap?.cpu.brand || t("采集中…")}
-              </div>
+            <div className="text-[10.5px] text-[var(--mac-text-secondary)] leading-tight mt-0.5 truncate">
+              {snap?.cpu.brand || t("采集中…")}
             </div>
           </div>
+        </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              onClick={() => handleRefreshDev(true)}
-              disabled={refreshingDev}
-              title={t("刷新")}
-              className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshingDev ? "animate-spin" : ""}`} />
-            </button>
-            <button
-              onClick={() => openMain()}
-              title={t("打开主控制台")}
-              className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
-            >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </header>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={() => handleRefreshDev(true)}
+            disabled={refreshingDev}
+            title={t("刷新")}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingDev ? "animate-spin" : ""}`} />
+          </button>
+          <button
+            onClick={() => openMain()}
+            title={t("打开主控制台")}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
+          >
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Scrollable Middle Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-3">
+        <div ref={contentRef} className="space-y-2.5 pb-2.5">
 
         {/* 2x2 Apple Control Center Hardware Bento Grid */}
         <div className="grid grid-cols-2 gap-2">
@@ -1037,33 +1050,38 @@ export const PopoverView: React.FC = () => {
           </div>
         </div>
 
-        {/* Native macOS Footer Bar */}
-        <footer className="pt-1.5 border-t border-[var(--mac-divider)] flex items-center justify-between gap-2">
-          <button
-            onClick={() => openMain()}
-            className="px-2 py-1 rounded-md text-[11.5px] font-medium text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
-          >
-            {t("打开主控制台")}
-          </button>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => invoke("open_settings_window").catch(() => {})}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
-            >
-              <Settings className="w-3 h-3" />
-              <span>{t("设置")}</span>
-            </button>
-            <button
-              onClick={() => invoke("quit_app").catch(() => {})}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] text-[var(--mac-text-secondary)] hover:text-[var(--mac-red)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
-            >
-              <Power className="w-3 h-3" />
-              <span>{t("退出")}</span>
-            </button>
-          </div>
-        </footer>
+        </div>
       </div>
+
+      {/* Native macOS Footer Bar */}
+      <footer
+        ref={footerRef}
+        className="shrink-0 px-3 pb-2.5 pt-2 border-t border-[var(--mac-divider)] flex items-center justify-between gap-2"
+      >
+        <button
+          onClick={() => openMain()}
+          className="px-2 py-1 rounded-md text-[11.5px] font-medium text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
+        >
+          {t("打开主控制台")}
+        </button>
+
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => invoke("open_settings_window").catch(() => {})}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] text-[var(--mac-text-secondary)] hover:text-[var(--mac-text)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
+          >
+            <Settings className="w-3 h-3" />
+            <span>{t("设置")}</span>
+          </button>
+          <button
+            onClick={() => invoke("quit_app").catch(() => {})}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] text-[var(--mac-text-secondary)] hover:text-[var(--mac-red)] hover:bg-[var(--mac-hover)] transition cursor-pointer"
+          >
+            <Power className="w-3 h-3" />
+            <span>{t("退出")}</span>
+          </button>
+        </div>
+      </footer>
     </div>
   );
 };
