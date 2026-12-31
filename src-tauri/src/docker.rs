@@ -95,6 +95,12 @@ pub struct DockerLogEvent {
     pub done: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct DockerImageExportResult {
+    pub path: String,
+    pub size_bytes: u64,
+}
+
 pub struct DockerState {
     log_cancel: Mutex<Option<CancellationToken>>,
 }
@@ -625,6 +631,205 @@ pub async fn pull_docker_image(app: AppHandle, image: String) -> Result<i32, Str
     Ok(code)
 }
 
+fn sanitize_export_filename(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '\0' | '\r' | '\n' => '_',
+            c if c.is_control() => '_',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '.' || c == ' ' || c == '_');
+    let base = if trimmed.is_empty() {
+        "docker-image".to_string()
+    } else {
+        trimmed.to_string()
+    };
+    let lower = base.to_ascii_lowercase();
+    if lower.ends_with(".tar") || lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        base
+    } else {
+        format!("{base}.tar")
+    }
+}
+
+fn should_gzip_export(path: &Path) -> bool {
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    lower.ends_with(".tar.gz") || lower.ends_with(".tgz")
+}
+
+#[tauri::command]
+pub async fn pick_docker_image_export_path(default_name: String) -> Result<Option<String>, String> {
+    let safe_name = sanitize_export_filename(&default_name);
+    let prompt_text = tr("选择镜像导出位置", "Choose where to export the image");
+    let escaped_prompt = prompt_text.replace('\\', "\\\\").replace('"', "\\\"");
+    let escaped_name = safe_name.replace('\\', "\\\\").replace('"', "\\\"");
+
+    let script = format!(
+        r#"set chosen to choose file name with prompt "{escaped_prompt}" default name "{escaped_name}" default location (path to downloads folder)
+return POSIX path of chosen"#
+    );
+
+    let output = tokio::process::Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("-128") || stderr.to_lowercase().contains("cancel") {
+            return Ok(None);
+        }
+        return Err(stderr.trim().to_string());
+    }
+
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if path.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(path))
+}
+
+#[tauri::command]
+pub async fn export_docker_image(
+    references: Vec<String>,
+    output_path: String,
+) -> Result<DockerImageExportResult, String> {
+    let refs: Vec<String> = references
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if refs.is_empty() {
+        return Err(tr("缺少要导出的镜像标识", "Missing image reference to export").to_string());
+    }
+
+    let trimmed_path = output_path.trim();
+    if trimmed_path.is_empty() {
+        return Err(tr("导出路径不能为空", "Export path cannot be empty").to_string());
+    }
+
+    let docker =
+        find_docker().ok_or_else(|| tr("未找到 docker CLI", "Docker CLI not found").to_string())?;
+    let target = crate::env_path::expand_tilde(trimmed_path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| tr_format!("创建导出目录失败: {e}", "Failed to create export directory: {e}"))?;
+        }
+    }
+
+    if should_gzip_export(&target) {
+        let file = std::fs::File::create(&target)
+            .map_err(|e| tr_format!("创建导出文件失败: {e}", "Failed to create export file: {e}"))?;
+
+        let mut save_cmd = command_with_env(&docker);
+        save_cmd
+            .arg("save")
+            .args(&refs)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+
+        let mut gzip_cmd = tokio::process::Command::new("/usr/bin/gzip");
+        gzip_cmd
+            .arg("-c")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::from(file))
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+
+        let mut save_child = save_cmd.spawn().map_err(|e| {
+            let _ = std::fs::remove_file(&target);
+            e.to_string()
+        })?;
+        let mut gzip_child = gzip_cmd.spawn().map_err(|e| {
+            let _ = std::fs::remove_file(&target);
+            e.to_string()
+        })?;
+
+        let mut save_stdout = save_child.stdout.take().ok_or_else(|| {
+            let _ = std::fs::remove_file(&target);
+            tr("无法读取 docker save 输出", "Failed to capture docker save stdout").to_string()
+        })?;
+        let mut gzip_stdin = gzip_child.stdin.take().ok_or_else(|| {
+            let _ = std::fs::remove_file(&target);
+            tr("无法连接 gzip 压缩流", "Failed to open gzip stdin").to_string()
+        })?;
+
+        let copy_res = tokio::io::copy(&mut save_stdout, &mut gzip_stdin).await;
+        drop(gzip_stdin);
+
+        let (save_out, gzip_out) = tokio::join!(
+            save_child.wait_with_output(),
+            gzip_child.wait_with_output()
+        );
+
+        let save_out = save_out.map_err(|e| {
+            let _ = std::fs::remove_file(&target);
+            e.to_string()
+        })?;
+        let gzip_out = gzip_out.map_err(|e| {
+            let _ = std::fs::remove_file(&target);
+            e.to_string()
+        })?;
+
+        if !save_out.status.success() {
+            let _ = std::fs::remove_file(&target);
+            let err = String::from_utf8_lossy(&save_out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                tr("docker save 执行失败", "docker save failed").to_string()
+            } else {
+                err
+            });
+        }
+        if !gzip_out.status.success() {
+            let _ = std::fs::remove_file(&target);
+            let err = String::from_utf8_lossy(&gzip_out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                tr("gzip 压缩失败", "gzip compression failed").to_string()
+            } else {
+                err
+            });
+        }
+        if let Err(e) = copy_res {
+            let _ = std::fs::remove_file(&target);
+            return Err(e.to_string());
+        }
+    } else {
+        let mut cmd = command_with_env(&docker);
+        cmd.arg("save")
+            .arg("-o")
+            .arg(&target)
+            .args(&refs)
+            .kill_on_drop(true);
+        let out = cmd.output().await.map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            let _ = tokio::fs::remove_file(&target).await;
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                tr("docker save 执行失败", "docker save failed").to_string()
+            } else {
+                err
+            });
+        }
+    }
+
+    let size_bytes = tokio::fs::metadata(&target)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
+
+    Ok(DockerImageExportResult {
+        path: target.to_string_lossy().to_string(),
+        size_bytes,
+    })
+}
+
 #[tauri::command]
 pub async fn remove_docker_image(id: String, force: bool) -> Result<String, String> {
     let docker = find_docker().ok_or_else(|| tr("未找到 docker CLI", "Docker CLI not found").to_string())?;
@@ -747,5 +952,19 @@ mod tests {
         let stopped = engine_status(Some(PathBuf::from("docker")), true, None);
         assert!(!stopped.running && stopped.has_docker && stopped.error.is_none());
         assert_eq!(stopped.engine_name, "OrbStack (Stopped)");
+    }
+
+    #[test]
+    fn sanitize_export_filename_handles_refs_and_extensions() {
+        assert_eq!(sanitize_export_filename("mysql:8.4"), "mysql_8.4.tar");
+        assert_eq!(
+            sanitize_export_filename("ghcr.io/org/app:1.0.0.tar.gz"),
+            "ghcr.io_org_app_1.0.0.tar.gz"
+        );
+        assert_eq!(sanitize_export_filename("aiot_1.0.0.tar"), "aiot_1.0.0.tar");
+        assert_eq!(sanitize_export_filename("   "), "docker-image.tar");
+        assert!(should_gzip_export(Path::new("/tmp/a.tar.gz")));
+        assert!(should_gzip_export(Path::new("/tmp/a.TGZ")));
+        assert!(!should_gzip_export(Path::new("/tmp/a.tar")));
     }
 }

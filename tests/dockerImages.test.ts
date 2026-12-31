@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupDockerImages } from "../src/utils/dockerImages";
+import { defaultImageExportFilename, groupDockerImages } from "../src/utils/dockerImages";
 
 const row = (id: string, repository: string, tag: string) => ({
   id, repository, tag, size: "184MB", created_since: "1 hour ago",
@@ -34,4 +34,13 @@ test("keeps untagged images distinct without inventing a <none>:<none> reference
   expect(groupDockerImages([])).toEqual([]);
   const images = groupDockerImages([row("a", "<none>", "<none>"), row("b", "<none>", "<none>")]);
   expect(images.map((image) => [image.id, image.references])).toEqual([["a", []], ["b", []]]);
+});
+
+test("builds safe default export filenames for tagged and untagged images", () => {
+  expect(defaultImageExportFilename({ id: "sha256:fff945278a83", references: ["aiot:1.0.0", "aiot:latest"] }))
+    .toBe("aiot_1.0.0.tar");
+  expect(defaultImageExportFilename({ id: "sha256:1234567890ab", references: ["registry:5000/org/app:v2"] }))
+    .toBe("registry_5000_org_app_v2.tar");
+  expect(defaultImageExportFilename({ id: "sha256:e5f60d2eda3b9999", references: [] }))
+    .toBe("image_e5f60d2eda3b.tar");
 });

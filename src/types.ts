@@ -335,6 +335,11 @@ export interface DockerLogEvent {
   done: boolean;
 }
 
+export interface DockerImageExportResult {
+  path: string;
+  size_bytes: number;
+}
+
 export interface AgyQuotaBucket {
   id: string;
   name: string;

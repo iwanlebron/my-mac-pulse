@@ -9,8 +9,11 @@ import {
   Database,
   Download,
   ExternalLink,
+  FolderOpen,
   HardDrive,
+  HardDriveDownload,
   Layers,
+  Loader2,
   Play,
   Power,
   RefreshCw,
@@ -21,16 +24,31 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { DockerDiskUsage, DockerLogEvent, DockerOverview, DockerStats } from "../types";
+import {
+  DockerDiskUsage,
+  DockerImageExportResult,
+  DockerLogEvent,
+  DockerOverview,
+  DockerStats,
+} from "../types";
 import { TerminalDrawer, type TerminalHandle } from "../components/TerminalDrawer";
-import { groupDockerImages } from "../utils/dockerImages";
-import { extractLocalhostPort } from "../utils/format";
+import {
+  defaultImageExportFilename,
+  groupDockerImages,
+  type ImageGroup,
+} from "../utils/dockerImages";
+import { extractLocalhostPort, formatBytes } from "../utils/format";
 
 const overviewRead = createRead(() => invoke<DockerOverview>("get_docker_overview"));
 
 export const DockerView: React.FC = () => {
   const { t, count } = useI18n();
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToastState] = useState<string | null>(null);
+  const [toastPath, setToastPath] = useState<string | null>(null);
+  const setToast = (msg: string | null, path: string | null = null) => {
+    setToastState(msg);
+    setToastPath(msg ? path : null);
+  };
   const { data: overview, loading, refresh: loadOverview } = useRead(
     overviewRead, (e) => setToast(`${t("获取 Docker 状态失败:")} ${e}`),
   );
@@ -174,6 +192,34 @@ export const DockerView: React.FC = () => {
     }
   };
 
+  const exportImage = async (img: ImageGroup) => {
+    setBusy(`pick-export:${img.id}`);
+    setChoosingTag(null);
+    try {
+      const defaultName = defaultImageExportFilename(img);
+      const outputPath = await invoke<string | null>("pick_docker_image_export_path", {
+        defaultName,
+      });
+      if (!outputPath) return;
+
+      const label = img.references[0] ?? img.id.replace(/^sha256:/, "").slice(0, 12);
+      setBusy(`export-image:${img.id}`);
+      setToast(`${t("正在导出镜像")} ${label}...`);
+
+      const refs = img.references.length > 0 ? img.references : [img.id];
+      const res = await invoke<DockerImageExportResult>("export_docker_image", {
+        references: refs,
+        outputPath,
+      });
+      const fileName = res.path.split("/").pop() || res.path;
+      setToast(`${t("镜像已导出：")}${fileName} (${formatBytes(res.size_bytes)})`, res.path);
+    } catch (e) {
+      setToast(`${t("导出镜像失败:")} ${e}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const handlePrune = async (scope: "build_cache" | "unused_containers_images" | "system_deep") => {
     setBusy(`prune:${scope}`);
     setConfirmDeepPrune(false);
@@ -250,9 +296,20 @@ export const DockerView: React.FC = () => {
           }`}
         >
           <span className="truncate">{toast}</span>
-          <button onClick={() => setToast(null)} className="hover:underline shrink-0 ml-2 cursor-pointer">
-            {t("关闭")}
-          </button>
+          <div className="flex items-center gap-3 shrink-0 ml-2">
+            {toastPath && (
+              <button
+                onClick={() => invoke("reveal_in_finder", { path: toastPath }).catch(() => {})}
+                className="inline-flex items-center gap-1 hover:underline cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                {t("在 Finder 中显示")}
+              </button>
+            )}
+            <button onClick={() => setToast(null)} className="hover:underline cursor-pointer">
+              {t("关闭")}
+            </button>
+          </div>
         </div>
       )}
 
@@ -549,18 +606,32 @@ export const DockerView: React.FC = () => {
                           <div className="flex shrink-0 items-center gap-4 tabular-nums">
                             <span className="text-[var(--mac-text-secondary)]">{img.created_since}</span>
                             <span className="font-medium w-16 text-right">{img.size}</span>
-                            <button
-                              disabled={!!busy || loading}
-                              onClick={() => {
-                                if (multiple) setChoosingTag(choosing ? null : id);
-                                else removeImage(references[0] ?? id);
-                              }}
-                              className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
-                              title={multiple ? t("移除标签") : t("删除镜像")}
-                              aria-expanded={multiple ? choosing : undefined}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                disabled={!!busy || loading}
+                                onClick={() => exportImage(img)}
+                                className="mac-btn-ghost p-1.5"
+                                title={t("导出镜像 (.tar)")}
+                              >
+                                {busy === `export-image:${id}` ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <HardDriveDownload className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                disabled={!!busy || loading}
+                                onClick={() => {
+                                  if (multiple) setChoosingTag(choosing ? null : id);
+                                  else removeImage(references[0] ?? id);
+                                }}
+                                className="mac-btn-ghost p-1.5 hover:!bg-[var(--mac-red-soft)] hover:!text-[var(--mac-red)]"
+                                title={multiple ? t("移除标签") : t("删除镜像")}
+                                aria-expanded={multiple ? choosing : undefined}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                         {choosing && (

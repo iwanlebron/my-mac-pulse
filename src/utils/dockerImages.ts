@@ -21,3 +21,18 @@ export function groupDockerImages(rows: DockerImage[]): ImageGroup[] {
   }
   return Array.from(groups.values());
 }
+
+export function defaultImageExportFilename(
+  image: Pick<ImageGroup, "id" | "references">
+): string {
+  const primary = image.references[0];
+  if (primary) {
+    const safe = primary
+      .replace(/[\/\\:]+/g, "_")
+      .replace(/[^\w.-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    if (safe) return `${safe}.tar`;
+  }
+  const shortId = image.id.replace(/^sha256:/, "").slice(0, 12);
+  return `image_${shortId || "docker"}.tar`;
+}

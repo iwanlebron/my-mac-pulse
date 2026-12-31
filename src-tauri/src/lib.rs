@@ -275,6 +275,8 @@ pub fn run() {
             docker::start_docker_logs,
             docker::stop_docker_logs,
             docker::pull_docker_image,
+            docker::pick_docker_image_export_path,
+            docker::export_docker_image,
             docker::remove_docker_image,
             docker::remove_docker_volume,
             docker::prune_docker,
